@@ -41,7 +41,7 @@ test("time can be logged manually with an exact duration and value", async ({ pa
   await page.goto("/time");
 
   const work = `E2E manual ${Date.now()}`;
-  await page.getByLabel("Work").fill(work);
+  await page.getByLabel("Work", { exact: true }).fill(work);
   await page.getByLabel("Hours").fill("2");
   await page.getByLabel("Minutes").fill("30");
   await page.getByLabel("Hourly rate (BDT)").last().fill("1000");
