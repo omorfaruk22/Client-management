@@ -54,3 +54,11 @@ The domain `id` is stored as `_id` (string) and restored on read.
 Messages are written **before** the provider is called. If a channel has no
 credentials the row simply stays `queued` — nothing is ever recorded as sent that
 was not handed to a provider.
+
+## Attachments
+
+`attachments` rows carry `storage` (`database` or `cloudinary`), `url` and `publicId`
+alongside the base64 `data`. Inline rows keep their bytes in `data`; Cloudinary rows
+leave `data` empty and are served by redirecting `/api/files/<id>` (permission is still
+checked first). Deleting a Cloudinary-backed attachment also issues the remote destroy
+call, best-effort.

@@ -28,6 +28,11 @@ export async function GET(
     return new Response("Forbidden", { status: 403 });
   }
 
+  // Cloudinary-stored files are served from the CDN; permission was checked above.
+  if (attachment.url) {
+    return Response.redirect(attachment.url, 307);
+  }
+
   const bytes = Buffer.from(attachment.data, "base64");
   return new Response(bytes as BodyInit, {
     headers: {

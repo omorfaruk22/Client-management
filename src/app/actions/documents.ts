@@ -8,8 +8,8 @@ import {
   deleteAttachment,
   getAttachment,
   logAudit,
-  MAX_ATTACHMENT_BYTES,
 } from "@/lib/repo";
+import { attachmentLimit, destroyStoredAttachment, storeAttachment } from "@/lib/storage";
 import type { AttachmentEntity } from "@/lib/types";
 
 const WRITE_PERMISSION: Record<AttachmentEntity, string> = {
@@ -37,11 +37,23 @@ export async function uploadAttachmentAction(form: FormData) {
   if (!(file instanceof File) || file.size === 0) {
     redirect("/documents?error=file");
   }
-  if (file.size > MAX_ATTACHMENT_BYTES) {
+  if (file.size > attachmentLimit()) {
     redirect("/documents?error=size");
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
+  let stored;
+  try {
+    stored = await storeAttachment({
+      base64: buffer.toString("base64"),
+      name: file.name.slice(0, 120),
+      mimeType: file.type || "application/octet-stream",
+    });
+  } catch {
+    // A failed remote upload must never be recorded as a stored document.
+    redirect("/documents?error=upload");
+  }
+
   const attachment = await createAttachment({
     userId: user.id,
     uploadedBy: user.name,
@@ -51,7 +63,10 @@ export async function uploadAttachmentAction(form: FormData) {
     name: file.name.slice(0, 120),
     mimeType: file.type || "application/octet-stream",
     size: file.size,
-    data: buffer.toString("base64"),
+    data: stored.data,
+    storage: stored.driver,
+    url: stored.url,
+    publicId: stored.publicId,
   });
 
   await logAudit({
@@ -73,6 +88,10 @@ export async function deleteAttachmentAction(form: FormData) {
   if (!attachment) redirect("/documents");
 
   const user = await requirePermission(WRITE_PERMISSION[attachment.entityType]);
+  await destroyStoredAttachment({
+    driver: attachment.storage ?? "database",
+    publicId: attachment.publicId ?? null,
+  });
   await deleteAttachment(attachmentId);
   await logAudit({
     userId: user.id,

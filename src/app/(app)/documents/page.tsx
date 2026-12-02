@@ -4,7 +4,8 @@ import { deleteAttachmentAction, uploadAttachmentAction } from "@/app/actions/do
 import { SubmitButton } from "@/components/forms";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
-import { listAttachments, listClients, listExpenses, listInvoices, listTickets, MAX_ATTACHMENT_BYTES } from "@/lib/repo";
+import { listAttachments, listClients, listExpenses, listInvoices, listTickets } from "@/lib/repo";
+import { attachmentLimit, storageStatus } from "@/lib/storage";
 import { can } from "@/lib/permissions";
 import { formatDate, toCents } from "@/lib/utils";
 
@@ -13,7 +14,8 @@ export const dynamic = "force-dynamic";
 const ERRORS: Record<string, string> = {
   target: "Choose which record the file belongs to.",
   file: "Pick a file first.",
-  size: "Files must be 4 MB or smaller.",
+  size: "That file is larger than the attachment limit.",
+  upload: "The storage provider rejected that file — nothing was saved.",
 };
 
 const humanSize = (bytes: number) =>
@@ -32,6 +34,7 @@ export default async function DocumentsPage({
   searchParams: Promise<{ saved?: string; deleted?: string; error?: string }>;
 }) {
   const user = await requirePermission("documents.read");
+  const storage = storageStatus();
   const params = await searchParams;
   const [attachments, clients, invoices, expenses, tickets] = await Promise.all([
     listAttachments({ limit: 100 }),
@@ -154,7 +157,12 @@ export default async function DocumentsPage({
                   required
                   className="block w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-700"
                 />
-                <p className="mt-1 text-[11px] text-slate-400">PDF, image or office file, up to {MAX_ATTACHMENT_BYTES / (1024 * 1024)} MB.</p>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  PDF, image or office file, up to {attachmentLimit() / (1024 * 1024)} MB ·{" "}
+                  {storage.driver === "cloudinary"
+                    ? `stored on Cloudinary (${storage.cloudName})`
+                    : "stored in the database"}
+                </p>
               </div>
               <SubmitButton className="btn-primary w-full justify-center">Upload</SubmitButton>
             </form>

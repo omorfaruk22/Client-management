@@ -94,3 +94,29 @@ so for cold audiences create an approved template in Meta first.
 
 The **Send one message** card on the same page queues a single message per channel
 so you can prove credentials before blasting an audience.
+
+## Live notifications (Server-Sent Events)
+
+`GET /api/stream/notifications` requires a session and streams:
+
+```
+retry: 5000
+
+event: notifications
+data: {"unread":4,"latestAt":"…","latestTitle":"Invoice INV-2026-0005 is overdue","latestKind":"payment"}
+
+: keep-alive
+```
+
+Each connection re-reads the user's notifications every 5 s **on the server** and only
+pushes a frame when the unread count or newest row changes; comment frames keep proxies
+from closing an idle stream. The stream closes itself at 240 s (below the 300 s function
+limit) and `EventSource` reconnects automatically. `LiveNotificationBadge` in the app
+shell consumes it, so the bell updates without a page refresh.
+
+Verified locally: 401 without a session, `text/event-stream` with a session, and a new
+notification created while connected arrived as a second frame (`unread` 4 → 5).
+
+> WebSockets are not possible on Vercel functions; SSE is the transport that survives
+> serverless. For a long-lived Node/Redis deployment, swap this route for Socket.IO —
+> the client component only needs the event name and payload shape.

@@ -2956,12 +2956,24 @@ export async function createAttachment(input: {
   mimeType: string;
   size: number;
   data: string;
+  storage?: "database" | "cloudinary";
+  url?: string | null;
+  publicId?: string | null;
 }): Promise<AttachmentMeta> {
-  if (input.size > MAX_ATTACHMENT_BYTES) {
+  const storage = input.storage ?? "database";
+  // Only the inline (database) driver is size-limited; Cloudinary takes the rest.
+  if (storage === "database" && input.size > MAX_ATTACHMENT_BYTES) {
     throw new Error("Attachment is larger than 4 MB");
   }
   const store = await getStore();
-  const attachment: Attachment = { id: id(), createdAt: now(), ...input };
+  const attachment: Attachment = {
+    id: id(),
+    createdAt: now(),
+    url: null,
+    publicId: null,
+    ...input,
+    storage,
+  };
   await store.put(KINDS.attachments, attachment);
   const { data: _data, ...meta } = attachment;
   return meta;

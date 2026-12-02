@@ -267,6 +267,7 @@ honest status of what is live in this build.
 | 9 | NestJS REST API v1, logical backup/restore drill (verified), Playwright E2E specs + CI job | **Shipped (CI green; browsers unavailable locally)** |
 | 10 | Refresh-token rotation with reuse detection, `/auth/login`, `/auth/refresh`, `/auth/logout`, active-session list + "sign out everywhere" | **Shipped (unit + live API smoke)** |
 | 11 | Campaigns across email/SMS/WhatsApp: queue-then-deliver, per-recipient delivery log, retry, `{{first_name}}` merge fields, hosted-channel status | **Shipped (queue verified; live delivery needs provider keys)** |
+| 12 | Live notifications over Server-Sent Events; Cloudinary attachment storage with database fallback | **Shipped (SSE verified live; Cloudinary path unit-tested, needs keys)** |
 
 Money is stored in integer minor units everywhere; financial mutations are single-document
 transactions so partial states cannot be persisted.
@@ -283,6 +284,7 @@ transactions so partial states cannot be persisted.
 | `SMS_GATEWAY_URL`, `SMS_GATEWAY_TOKEN` | Generic JSON SMS gateway for the SMS channel; without them SMS stays `queued`. |
 | `SMS_SENDER_ID` | Optional alphanumeric sender shown on SMS. |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Meta Cloud API credentials for the WhatsApp channel. |
+| `CLOUDINARY_URL` or `CLOUDINARY_CLOUD_NAME` + `CLOUDINARY_API_KEY` + `CLOUDINARY_API_SECRET` | Store attachments on Cloudinary instead of base64 in MongoDB; raises the per-file limit from 4 MB to 20 MB. |
 
 ---
 

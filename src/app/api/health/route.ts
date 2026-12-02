@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getStore } from "@/lib/store";
 import * as storeModule from "@/lib/store";
+import { storageStatus } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +48,11 @@ export async function GET(request: Request) {
       users: users.length,
       campaigns: campaigns.length,
       messages: messages.length,
+      storage: {
+        driver: storageStatus().driver,
+        cloudinaryConfigured: storageStatus().cloudinaryConfigured,
+        limitBytes: storageStatus().limitBytes,
+      },
       channels: {
         email: Boolean(process.env.RESEND_API_KEY),
         sms: Boolean(process.env.SMS_GATEWAY_URL && process.env.SMS_GATEWAY_TOKEN),

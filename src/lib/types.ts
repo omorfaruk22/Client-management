@@ -506,8 +506,14 @@ export type Attachment = {
   name: string;
   mimeType: string;
   size: number;
-  /** base64 payload — documents live in the database, not on a local disk */
+  /** base64 payload for the database driver; empty when stored on Cloudinary */
   data: string;
+  /** where the bytes actually live */
+  storage: "database" | "cloudinary";
+  /** remote URL for the Cloudinary driver */
+  url: string | null;
+  /** Cloudinary public_id, used for remote deletes */
+  publicId: string | null;
   uploadedBy: string;
   createdAt: string;
 };
