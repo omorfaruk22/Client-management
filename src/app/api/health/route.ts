@@ -4,8 +4,34 @@ import * as storeModule from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
+/** Proves the optional document libraries actually load in this runtime. */
+async function documentDeps() {
+  const result: Record<string, string> = {};
+  try {
+    const { PDFDocument, StandardFonts } = await import("pdf-lib");
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage([200, 120]);
+    page.drawText("ok", { x: 10, y: 50, size: 12, font: await pdf.embedFont(StandardFonts.Helvetica) });
+    const bytes = await pdf.save();
+    result.pdf = `ok:${bytes.byteLength}b`;
+  } catch (error) {
+    result.pdf = `failed:${error instanceof Error ? error.message : String(error)}`;
+  }
+  try {
+    const ExcelJS = (await import("exceljs")).default;
+    const workbook = new ExcelJS.Workbook();
+    workbook.addWorksheet("probe");
+    const buffer = await workbook.xlsx.writeBuffer();
+    result.xlsx = `ok:${(buffer as ArrayBuffer).byteLength}b`;
+  } catch (error) {
+    result.xlsx = `failed:${error instanceof Error ? error.message : String(error)}`;
+  }
+  return result;
+}
+
 /** Lightweight readiness probe: which storage driver is live right now. */
-export async function GET() {
+export async function GET(request: Request) {
+  const wantDeps = new URL(request.url).searchParams.get("deps") === "1";
   try {
     const store = await getStore();
     const users = await store.all("users");
@@ -15,6 +41,7 @@ export async function GET() {
       mongoConfigured: Boolean(process.env.MONGODB_URI),
       mongoError: (storeModule as { lastMongoError?: string | null }).lastMongoError ?? null,
       users: users.length,
+      ...(wantDeps ? { deps: await documentDeps() } : {}),
       time: new Date().toISOString(),
     });
   } catch (error) {
