@@ -241,6 +241,10 @@ npm start       # run the production build
   development only.
 - Passwords are hashed with bcrypt (10 rounds) and sessions use signed,
   HttpOnly cookies with a 30-day expiry.
+- A rotating refresh token (`cms_refresh`, hash-at-rest) sits beside the session.
+  Every refresh issues a new token; replaying an old one revokes the whole family,
+  and `GET /logout` kills it. The settings page lists live devices and can sign
+  every other device out.
 
 ---
 
@@ -260,7 +264,8 @@ honest status of what is live in this build.
 | 6 | Reports, CSV exports, global search, CSV import with column mapping | **Shipped** |
 | 7 | 2FA sign-in, recovery codes, unit-test suite, CI workflow, Dockerfile + compose | **Shipped (unit + CI)** |
 | 8 | Signed webhooks, email outbox + Resend transport, password reset, integrations UI | **Shipped** |
-| 9 | NestJS REST API v1, logical backup/restore drill (verified), Playwright E2E specs + CI job | **Shipped (E2E unrun locally)** |
+| 9 | NestJS REST API v1, logical backup/restore drill (verified), Playwright E2E specs + CI job | **Shipped (CI green; browsers unavailable locally)** |
+| 10 | Refresh-token rotation with reuse detection, `/auth/login`, `/auth/refresh`, `/auth/logout`, active-session list + "sign out everywhere" | **Shipped (unit + live API smoke)** |
 
 Money is stored in integer minor units everywhere; financial mutations are single-document
 transactions so partial states cannot be persisted.
@@ -284,7 +289,7 @@ transactions so partial states cannot be persisted.
 | `src/` | Next.js App Router app — UI, server actions, API routes |
 | `apps/api/` | NestJS REST API v1 over the **same** store + business logic (separate service, not part of the Vercel deploy) |
 | `e2e/` | Playwright specs + config (run in CI) |
-| `scripts/` | `backup.mts` / `restore.mts` logical backup drill |
+| `scripts/` | `backup.mts` / `restore.mts` logical backup drill, `seed.mts` workspace seeder |
 | `docs/` | Architecture, schema, RBAC, API, auth, testing, deployment, backup, integrations |
 
 ## REST API v1
@@ -292,7 +297,12 @@ transactions so partial states cannot be persisted.
 ```bash
 npm run api:dev        # http://0.0.0.0:3101/api/v1
 npm run api:typecheck
+npm run seed           # roles + demo workspace, idempotent (no browser needed)
 ```
+
+`POST /api/v1/auth/login` → `{ accessToken, refreshToken }`; `POST /api/v1/auth/refresh`
+rotates and `POST /api/v1/auth/logout` revokes the family. See
+`docs/API_DOCUMENTATION.md` for the failure codes.
 
 `/api/v1/health` is public; everything else takes the same `AUTH_SECRET` session JWT
 (`Authorization: Bearer …` or the `cms_session` cookie) and the same permission checks.

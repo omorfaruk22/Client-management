@@ -40,6 +40,20 @@ test.describe("authentication", () => {
     await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
   });
 
+  test("signing in issues a refresh token and the settings page lists the device", async ({ page }) => {
+    await signIn(page);
+
+    const cookies = await page.context().cookies();
+    const refresh = cookies.find((cookie) => cookie.name === "cms_refresh");
+    expect(refresh, "cms_refresh cookie should be set at sign-in").toBeTruthy();
+    expect(refresh!.httpOnly).toBe(true);
+
+    await page.goto("/settings");
+    await expect(page.getByRole("heading", { name: "Active sessions" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign out of all other devices" })).toBeVisible();
+    await expect(page.getByText(/Started .* expires /)).toBeVisible();
+  });
+
   test("forgot-password never reveals whether an account exists", async ({ page }) => {
     await page.goto("/forgot-password");
     await page.getByLabel("Email").fill("nobody@example.com");

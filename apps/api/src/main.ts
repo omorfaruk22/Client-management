@@ -5,10 +5,17 @@ import { ClientsController } from "./clients.controller";
 import { FinanceController } from "./finance.controller";
 import { WorkController } from "./work.controller";
 import { SystemController } from "./system.controller";
+import { AuthController } from "./auth.controller";
 import { AuthGuard } from "./auth";
 
 @Module({
-  controllers: [SystemController, ClientsController, FinanceController, WorkController],
+  controllers: [
+    AuthController,
+    SystemController,
+    ClientsController,
+    FinanceController,
+    WorkController,
+  ],
 })
 class AppModule {}
 

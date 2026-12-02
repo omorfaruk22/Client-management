@@ -39,6 +39,7 @@ export const KINDS = {
   webhooks: "webhooks",
   webhookDeliveries: "webhookDeliveries",
   passwordResets: "passwordResets",
+  refreshTokens: "refreshTokens",
 } as const;
 
 export type Kind = (typeof KINDS)[keyof typeof KINDS];

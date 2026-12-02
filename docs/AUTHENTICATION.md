@@ -48,3 +48,24 @@ Implemented in `src/lib/totp.ts` on top of `node:crypto` — no third-party serv
 Refresh-token rotation. The session model is a single stateless JWT, so rotation means
 adding a `sessions` collection plus a `jti` claim — deliberately deferred rather than
 faked.
+
+## Refresh-token rotation
+
+The web app and the REST API share `src/lib/refresh.ts`:
+
+| Function | Purpose |
+| --- | --- |
+| `issueRefreshToken(userId)` | new token + family on sign-in (hashed at rest) |
+| `rotateRefreshToken(token)` | exchange for a new token, retire the old one |
+| `revokeRefreshToken(token)` | logout — kills the family |
+| `revokeAllForUser(userId)` | "sign out of all other devices" |
+| `listActiveSessions(userId)` | one row per live device for the settings page |
+
+The `cms_refresh` httpOnly cookie is issued at sign-in, rotated by
+`POST /api/v1/auth/refresh`, and cleared (with family revocation) by `GET /logout`.
+Presenting an already-rotated token revokes every token in that family, so a stolen
+copy cannot outlive the detection.
+
+> Note: the session cookie (`cms_session`) is still a 30-day JWT — Vercel's edge
+> middleware cannot rotate it without a server round-trip. Rotation therefore protects
+> the long-lived refresh credential, which is where replay risk actually lives.

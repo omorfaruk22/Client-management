@@ -9,6 +9,7 @@ import type { UserWithRole } from "./types";
 
 const COOKIE_NAME = "cms_session";
 const PENDING_COOKIE = "cms_2fa_pending";
+export const REFRESH_COOKIE = "cms_refresh";
 const SECRET = new TextEncoder().encode(
   process.env.AUTH_SECRET ?? "dev-only-secret-please-change-1234567890",
 );
@@ -98,6 +99,28 @@ export async function setSessionCookie(token: string) {
 export async function clearSessionCookie() {
   const store = await cookies();
   store.delete(COOKIE_NAME);
+}
+
+/** Refresh token cookie: rotatable, httpOnly, and only its hash is stored. */
+export async function setRefreshCookie(token: string, maxAge = 60 * 60 * 24 * 30) {
+  const store = await cookies();
+  store.set(REFRESH_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    secure: process.env.NODE_ENV === "production",
+    maxAge,
+  });
+}
+
+export async function readRefreshCookie() {
+  const store = await cookies();
+  return store.get(REFRESH_COOKIE)?.value ?? null;
+}
+
+export async function clearRefreshCookie() {
+  const store = await cookies();
+  store.delete(REFRESH_COOKIE);
 }
 
 export const getCurrentUser = cache(

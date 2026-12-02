@@ -47,6 +47,9 @@ call JSON than scrape pages. Base path `/api/v1`, default port 3101.
 
 | Method | Path | Permission |
 | --- | --- | --- |
+| POST | `/auth/login` | public — email + password → access + refresh token |
+| POST | `/auth/refresh` | public — rotates the refresh token (body or `cms_refresh` cookie) |
+| POST | `/auth/logout` | public — revokes the whole refresh-token family |
 | GET | `/health` | public |
 | GET | `/clients?search=&status=` · `/clients/:id` | `clients.read` |
 | GET/POST | `/clients/:id/interactions` | `communications.read` / `.write` |
@@ -56,3 +59,31 @@ call JSON than scrape pages. Base path `/api/v1`, default port 3101.
 
 Auth is the same HS256 session token; `@Require("invoices.read")` decorators are enforced
 by a global guard, so the 401/403 behaviour matches the web app exactly.
+
+### Refresh-token rotation
+
+`POST /auth/login` returns `{ accessToken, refreshToken, tokenType, expiresIn, user }`.
+The refresh token is 32 random bytes, stored **only** as a SHA-256 hash in the
+`refreshTokens` collection, and belongs to a *family* created for that sign-in.
+
+```bash
+# 1. sign in
+curl -s -X POST $API/api/v1/auth/login -H 'content-type: application/json' \
+  -d '{"email":"demo@clientdesk.app","password":"demo1234"}'
+# 2. rotate — the old token can never be used again
+curl -s -X POST $API/api/v1/auth/refresh -H 'content-type: application/json' \
+  -d '{"refreshToken":"<token>"}'
+# 3. replay the old token → 401 {"code":"reused"} and the family is revoked
+# 4. POST /auth/logout {"refreshToken":"<token>"} → 200 {"ok":true}
+```
+
+| Situation | Status | Body |
+| --- | --- | --- |
+| unknown token | 401 | `{"code":"invalid"}` |
+| past `expiresAt` | 401 | `{"code":"expired"}` |
+| rotated token replayed | 401 | `{"code":"reused"}` — family revoked |
+| token from a revoked/logged-out family | 401 | `{"code":"revoked"}` |
+
+Rule of thumb: a 401 `reused` or `revoked` means the client must sign in again; do not
+retry the refresh call. Accounts with 2FA enabled must complete the TOTP step in the web
+app — `/auth/login` refuses them on purpose.

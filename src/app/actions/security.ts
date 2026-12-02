@@ -6,8 +6,10 @@ import {
   getCurrentUser,
   hashPassword,
   requireUser,
+  setRefreshCookie,
   verifyPassword,
 } from "@/lib/auth";
+import { issueRefreshToken, revokeAllForUser } from "@/lib/refresh";
 import {
   disableTwoFactor,
   enableTwoFactor,
@@ -116,4 +118,29 @@ export async function currentUserOrRedirect() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   return user;
+}
+
+/** "Sign out everywhere": kills every refresh family, then issues a fresh one for this browser. */
+export async function revokeOtherSessionsAction() {
+  const user = await requireUser();
+  const revoked = await revokeAllForUser(user.id, "signed out from security settings");
+
+  const { headers } = await import("next/headers");
+  const requestHeaders = await headers();
+  const refresh = await issueRefreshToken(user.id, {
+    userAgent: requestHeaders.get("user-agent"),
+  });
+  await setRefreshCookie(refresh.token, refresh.expiresIn);
+
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "auth",
+    action: "revoke-sessions",
+    recordId: user.id,
+    message: `${user.name} signed out of ${revoked} refresh token(s) from security settings`,
+  });
+
+  revalidatePath("/settings");
+  redirect("/settings?saved=sessions");
 }

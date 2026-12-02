@@ -72,6 +72,8 @@ jobs:
           AUTH_SECRET: ci-only-secret-not-used-in-production
           API_PORT: "3101"
         run: |
+          # The smoke test signs in for real, so seed a workspace first.
+          (cd ../.. && npx tsx scripts/seed.mts)
           npx tsx --tsconfig ./tsconfig.json src/main.ts &
           for attempt in $(seq 1 40); do
             sleep 1
@@ -80,6 +82,23 @@ jobs:
           cat /tmp/health.json
           grep -q '"ok":true' /tmp/health.json
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3101/api/v1/clients)" = "401"
+
+          API=http://127.0.0.1:3101/api/v1
+          LOGIN=$(curl -s -X POST "$API/auth/login" -H 'content-type: application/json' \
+            -d '{"email":"demo@clientdesk.app","password":"demo1234"}')
+          echo "$LOGIN" | grep -q '"accessToken"'
+          ACCESS=$(echo "$LOGIN" | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')
+          REFRESH=$(echo "$LOGIN" | python3 -c 'import json,sys; print(json.load(sys.stdin)["refreshToken"])')
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$API/invoices" -H "authorization: Bearer $ACCESS")" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/auth/login" \
+            -H 'content-type: application/json' -d '{"email":"demo@clientdesk.app","password":"wrong"}')" = "401"
+
+          # Rotation: the token works once, then dies. Replay revokes the family.
+          ROTATED=$(curl -s -X POST "$API/auth/refresh" -H 'content-type: application/json' \
+            -d "{\"refreshToken\":\"$REFRESH\"}")
+          echo "$ROTATED" | grep -q '"refreshToken"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/auth/refresh" \
+            -H 'content-type: application/json' -d "{\"refreshToken\":\"$REFRESH\"}")" = "401"
           pkill -f "apps/api/src/main.ts" || true
 
   e2e:

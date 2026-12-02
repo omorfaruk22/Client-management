@@ -17,6 +17,19 @@ Every endpoint except `/health` requires a session JWT — either
 HS256 tokens the web app issues (signed with `AUTH_SECRET`), and permissions are
 checked with the same `can()` helper. Missing token → 401, wrong permission → 403.
 
+## Auth endpoints (refresh-token rotation)
+
+| Method | Path | Permission |
+| --- | --- | --- |
+| POST | `/auth/login` | public — `{email,password}` → `{accessToken, refreshToken, expiresIn, user}` |
+| POST | `/auth/refresh` | public — `{refreshToken}` (or the `cms_refresh` cookie) → a new pair |
+| POST | `/auth/logout` | public — revokes the whole token family behind the token |
+
+Tokens are 32 random bytes stored only as a SHA-256 hash in `refreshTokens`. Each
+sign-in starts a *family*; refreshing retires the presented token, and replaying a
+retired token revokes every token in the family (401 `{"code":"reused"}`).
+Accounts with 2FA must complete TOTP in the web app — `/auth/login` rejects them.
+
 ## Endpoints
 
 | Method | Path | Permission |

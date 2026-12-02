@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import {
   clearPendingTwoFactorCookie,
+  clearRefreshCookie,
   clearSessionCookie,
   createPendingTwoFactorToken,
   createSessionToken,
@@ -10,6 +11,7 @@ import {
   hashPassword,
   markLogin,
   setPendingTwoFactorCookie,
+  setRefreshCookie,
   setSessionCookie,
   verifyPassword,
 } from "@/lib/auth";
@@ -31,6 +33,7 @@ import {
   logAudit,
 } from "@/lib/repo";
 import { DEMO_EMAIL, ensureDemoData, ensureSystemRoles } from "@/lib/seed";
+import { issueRefreshToken } from "@/lib/refresh";
 
 export type AuthState = { error?: string; info?: string } | null;
 
@@ -84,6 +87,14 @@ async function completeLogin(
     message: `${name} signed in (${method})`,
   });
   await setSessionCookie(await createSessionToken(userId));
+  // A rotating refresh token sits next to the session so the REST API can
+  // mint fresh access tokens, and logout can kill the whole family.
+  const { headers } = await import("next/headers");
+  const requestHeaders = await headers();
+  const refresh = await issueRefreshToken(userId, {
+    userAgent: requestHeaders.get("user-agent"),
+  });
+  await setRefreshCookie(refresh.token, refresh.expiresIn);
   redirect("/");
 }
 

@@ -1,12 +1,14 @@
-import { CheckCircle2, Database, KeyRound, UserRound } from "lucide-react";
+import { CheckCircle2, Database, KeyRound, MonitorSmartphone, UserRound } from "lucide-react";
 import {
   changePasswordAction,
   updateProfileAction,
 } from "@/app/actions/settings";
 import { SubmitButton } from "@/components/forms";
+import { revokeOtherSessionsAction } from "@/app/actions/security";
 import { SecurityPanel } from "@/components/SecurityPanel";
 import { PageHeader, SectionCard } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { listActiveSessions } from "@/lib/refresh";
 import { getStore } from "@/lib/store";
 import { CURRENCIES, formatDate } from "@/lib/utils";
 
@@ -23,6 +25,7 @@ const MESSAGES: Record<string, string> = {
 const SAVED: Record<string, string> = {
   profile: "Profile updated.",
   password: "Password changed.",
+  sessions: "Every other device has been signed out.",
 };
 
 export default async function SettingsPage({
@@ -33,6 +36,7 @@ export default async function SettingsPage({
   const user = await requireUser();
   const params = await searchParams;
   const store = await getStore();
+  const sessions = await listActiveSessions(user.id).catch(() => []);
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -158,6 +162,50 @@ export default async function SettingsPage({
                 <KeyRound className="h-4 w-4" /> Change password
               </SubmitButton>
             </div>
+          </form>
+        </SectionCard>
+
+        <SectionCard
+          title="Active sessions"
+          description="Every sign-in gets its own refresh token. Tokens rotate on each use, and reusing an old one revokes the whole session."
+        >
+          <div className="divide-y divide-slate-100">
+            {sessions.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-slate-500">
+                No refresh tokens yet — sign in again to create one.
+              </p>
+            ) : (
+              sessions.map((session) => (
+                <div
+                  key={session.familyId}
+                  className="flex items-center justify-between gap-3 px-5 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-700">
+                      {session.userAgent ?? "Unknown device"}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Started {formatDate(session.createdAt)} · expires {formatDate(session.expiresAt)}
+                    </p>
+                  </div>
+                  <span className="badge whitespace-nowrap bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100 ring-inset">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> active
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+          <form
+            action={revokeOtherSessionsAction}
+            className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 p-4"
+          >
+            <p className="flex items-center gap-2 text-xs text-slate-500">
+              <MonitorSmartphone className="h-4 w-4" />
+              Signing out everywhere also rotates this browser&apos;s token.
+            </p>
+            <SubmitButton className="btn-secondary" pendingText="Signing out…">
+              Sign out of all other devices
+            </SubmitButton>
           </form>
         </SectionCard>
 
