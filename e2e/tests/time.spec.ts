@@ -28,7 +28,8 @@ test("a timer starts, stops and lands in the entry list", async ({ page }) => {
 
   await expect(page.getByText("Timer started.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Running timer" })).toBeVisible();
-  await expect(page.getByText(work)).toBeVisible();
+  // The running card and the table row both show the description.
+  await expect(page.getByText(work).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Stop timer" }).click();
   await expect(page.getByText("Timer stopped and the entry was saved.")).toBeVisible();
