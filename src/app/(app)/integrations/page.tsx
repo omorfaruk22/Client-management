@@ -11,6 +11,7 @@ import { SubmitButton } from "@/components/forms";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
 import { emailProviderName } from "@/lib/email";
+import { emailFromAddress, emailTransportStatus } from "@/lib/email-transport";
 import {
   listEmailMessages,
   listWebhookDeliveries,
@@ -99,7 +100,16 @@ export default async function IntegrationsPage({
 
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         {[
-          { label: "Email provider", value: provider ?? "Not configured" },
+          {
+            label: "Email provider",
+            value:
+              provider === "gmail"
+                ? `Gmail SMTP (${emailTransportStatus().gmailUser ?? "account"})`
+                : provider === "resend"
+                  ? "Resend"
+                  : "Not configured",
+          },
+          { label: "Sending as", value: emailFromAddress() },
           { label: "Emails sent", value: `${sent} / ${emails.length}` },
           { label: "Active webhooks", value: String(webhooks.filter((hook) => hook.enabled).length) },
         ].map((stat) => (
@@ -291,7 +301,8 @@ export default async function IntegrationsPage({
             <ul className="mt-2 list-disc space-y-1.5 pl-4 text-[11px] leading-relaxed">
               <li>Every request is signed: <code className="font-mono">x-clientdesk-signature: v1=HMAC-SHA256(secret, timestamp + body)</code>.</li>
               <li>Five-second timeout, one attempt per event, every result logged. Retry from the log.</li>
-              <li>Email goes through Resend when <code className="font-mono">RESEND_API_KEY</code> exists; otherwise it stays queued here with the rendered HTML in the database.</li>
+              <li>Email goes through Resend when <code className="font-mono">RESEND_API_KEY</code> exists, otherwise through Gmail SMTP when <code className="font-mono">GMAIL_USER</code> + <code className="font-mono">GMAIL_APP_PASSWORD</code> are set; with neither it stays queued here with the rendered HTML in the database.</li>
+              <li>Gmail needs a 16-character App Password (Google rejects the normal account password over SMTP). A rejected login is written to the outbox row with Google&apos;s own error text.</li>
             </ul>
           </section>
         </div>

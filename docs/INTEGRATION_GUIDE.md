@@ -36,10 +36,22 @@ every attempt stored in `webhookDeliveries` with status code, duration and error
 `src/lib/email.ts` renders branded HTML and stores **every** message in the `emails`
 collection before attempting delivery.
 
-- With `RESEND_API_KEY` (and optional `EMAIL_FROM`) set, the message is POSTed to the
-  Resend HTTP API; failures are stored with the HTTP status and error text.
-- Without a key, the message stays `queued` with an explicit reason, so nothing is
+- Provider selection lives in `src/lib/email-transport.ts` and is shared with campaigns:
+  **Resend** (`RESEND_API_KEY`, HTTPS) wins when set, otherwise **Gmail SMTP**
+  (`GMAIL_USER` + `GMAIL_APP_PASSWORD`, `smtp.gmail.com:465`).
+- With neither, the message stays `queued` with an explicit reason, so nothing is
   silently dropped. The outbox is visible at `/integrations` and every row can be retried.
+- Failures keep the provider's own words (`HTTP 403: domain is not verified`,
+  `535-5.7.8 Username and Password not accepted`), which is how a wrong App Password
+  surfaces instead of vanishing.
+- **Gmail specifics:** you must turn on 2-Step Verification and create a 16-character
+  App Password at `myaccount.google.com/apppasswords`. The account password does not
+  work over SMTP. The account is also rate-limited (roughly 500 recipients a day, and
+  lower per minute), so use Resend on a verified domain for real campaigns.
+- Verify credentials from production without sending anything:
+  `curl "$APP_URL/api/health?probe=email&token=$HEALTH_PROBE_TOKEN"` →
+  `{ ok, provider, user, error }`.
+- `providerId` on the outbox row stores Resend's message id or the SMTP `Message-ID`.
 - Covered flows: invoice email, payment receipt, overdue reminder, password reset, test.
 - `APP_URL` (e.g. `https://your-app.vercel.app`) is used to build absolute links inside
   emails — without it links fall back to `http://localhost:3000`.
@@ -84,7 +96,7 @@ sockets (Vercel functions are request-scoped, so this needs a hosted pub/sub).
 
 | Channel | Env vars | Provider call |
 | --- | --- | --- |
-| Email | `RESEND_API_KEY`, `EMAIL_FROM` | `POST https://api.resend.com/emails` |
+| Email | `RESEND_API_KEY`, **or** `GMAIL_USER` + `GMAIL_APP_PASSWORD` (+ `EMAIL_FROM`) | `POST https://api.resend.com/emails` or SMTP `smtp.gmail.com:465` |
 | SMS | `SMS_GATEWAY_URL`, `SMS_GATEWAY_TOKEN`, optional `SMS_SENDER_ID` | `POST $SMS_GATEWAY_URL` with `{to, message, sender}` |
 | WhatsApp | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | `POST https://graph.facebook.com/v21.0/{phoneId}/messages` |
 

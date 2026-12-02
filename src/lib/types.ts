@@ -545,6 +545,8 @@ export type EmailMessage = {
   kind: "invoice" | "quotation" | "receipt" | "password-reset" | "test" | "reminder";
   status: EmailStatus;
   provider: string | null;
+  /** Provider-side id: Resend's message id or the SMTP Message-ID. */
+  providerId: string | null;
   error: string | null;
   entityType: string | null;
   entityId: string | null;

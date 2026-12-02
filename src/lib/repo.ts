@@ -3097,6 +3097,7 @@ export async function createEmailMessage(input: {
     kind: input.kind,
     status: "queued",
     provider: null,
+    providerId: null,
     error: null,
     entityType: input.entityType ?? null,
     entityId: input.entityId ?? null,
@@ -3110,7 +3111,9 @@ export async function createEmailMessage(input: {
 
 export async function updateEmailMessage(
   emailId: string,
-  patch: Partial<Pick<EmailMessage, "status" | "provider" | "error" | "sentAt">>,
+  patch: Partial<
+    Pick<EmailMessage, "status" | "provider" | "providerId" | "error" | "sentAt">
+  >,
 ) {
   const store = await getStore();
   const message = await store.get<EmailMessage>(KINDS.emails, emailId);

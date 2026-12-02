@@ -4,7 +4,7 @@
 
 ```bash
 npm run typecheck   # tsc --noEmit
-npm test            # node:test via tsx — money, permissions, TOTP, automation, refresh, messaging, storage, time, custom fields
+npm test            # node:test via tsx — money, permissions, TOTP, automation, refresh, messaging, storage, time, custom fields, email transport
 npm run build       # production build
 ```
 
@@ -54,6 +54,12 @@ It now emits `module.action` and is asserted against the module × action matrix
 - Custom field round-trip: run `npx tsx scripts/seed.mts`, then open `/custom-fields`
   (the four demo fields are seeded), add a field, save it on a client and confirm the
   value on the client page; deleting the field must keep `client.custom` on the record
+- Email transport: `node --import tsx --test tests/email-transport.test.ts` — provider
+  precedence (Resend over Gmail), App-Password whitespace stripping, SMTP defaults and
+  overrides, Gmail success + `535` failure captured as text, Resend request shape and
+  HTTP errors, and that the status probe never leaks the password (6 tests)
+- Gmail auth in production: `curl "$APP_URL/api/health?probe=email&token=$HEALTH_PROBE_TOKEN"`
+  (no mail is sent; `401` means the token is wrong, `ok:false` carries Google's error)
 - Storage: `node --import tsx --test tests/storage.test.ts` — driver selection,
   `CLOUDINARY_URL` parsing, signature vector, signed request shape (stubbed fetch),
   and the failure path (7 tests)

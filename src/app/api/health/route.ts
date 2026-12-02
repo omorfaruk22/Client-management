@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getStore } from "@/lib/store";
 import * as storeModule from "@/lib/store";
 import { storageStatus } from "@/lib/storage";
+import { emailTransportStatus, probeGmailAuth } from "@/lib/email-transport";
+import { timingSafeEqual } from "node:crypto";
 
 export const dynamic = "force-dynamic";
 
@@ -30,9 +32,35 @@ async function documentDeps() {
   return result;
 }
 
+/**
+ * Token-guarded ops probe: checks the Gmail App Password actually authenticates.
+ * Guarded so a public health URL cannot be used to hammer Google's SMTP AUTH.
+ */
+async function emailProbe(token: string) {
+  const expected = process.env.HEALTH_PROBE_TOKEN ?? "";
+  if (!expected) return { ok: false, error: "HEALTH_PROBE_TOKEN is not set" };
+  const a = Buffer.from(token);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    return { ok: false, error: "invalid token" };
+  }
+  const result = await probeGmailAuth();
+  return {
+    ok: result.ok,
+    provider: emailTransportStatus().provider,
+    user: result.user,
+    error: result.error,
+  };
+}
+
 /** Lightweight readiness probe: which storage driver is live right now. */
 export async function GET(request: Request) {
-  const wantDeps = new URL(request.url).searchParams.get("deps") === "1";
+  const url = new URL(request.url);
+  const wantDeps = url.searchParams.get("deps") === "1";
+  if (url.searchParams.get("probe") === "email") {
+    const result = await emailProbe(url.searchParams.get("token") ?? "");
+    return NextResponse.json(result, { status: result.ok ? 200 : 401 });
+  }
   try {
     const store = await getStore();
     const [users, campaigns, messages] = await Promise.all([
@@ -53,8 +81,9 @@ export async function GET(request: Request) {
         cloudinaryConfigured: storageStatus().cloudinaryConfigured,
         limitBytes: storageStatus().limitBytes,
       },
+      email: emailTransportStatus(),
       channels: {
-        email: Boolean(process.env.RESEND_API_KEY),
+        email: emailTransportStatus().provider !== null,
         sms: Boolean(process.env.SMS_GATEWAY_URL && process.env.SMS_GATEWAY_TOKEN),
         whatsapp: Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
       },

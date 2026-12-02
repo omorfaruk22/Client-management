@@ -78,7 +78,10 @@ test("templates merge known fields and leave unknown placeholders intact", () =>
 
 test("every channel declares the env vars it needs and the provider it uses", () => {
   for (const channel of CHANNELS) {
-    assert.ok(channel.env.length > 0, `${channel.key} must declare env vars`);
+    assert.ok(
+      channel.env.length + (channel.anyOf?.length ?? 0) > 0,
+      `${channel.key} must declare env vars`,
+    );
     assert.ok(channel.provider.length > 0);
     assert.equal(channelDefinition(channel.key).key, channel.key);
   }

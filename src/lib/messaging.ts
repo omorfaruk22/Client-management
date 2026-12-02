@@ -13,6 +13,7 @@
  */
 
 import { createChannelMessage, updateChannelMessage } from "./repo";
+import { emailProvider, missingProviderMessage, sendViaProvider } from "./email-transport";
 import type {
   CampaignAudience,
   Channel,
@@ -26,6 +27,8 @@ export interface ChannelDefinition {
   label: string;
   /** Env vars that must all be set before delivery is attempted. */
   env: string[];
+  /** Alternative credential sets — any one complete group is enough. */
+  anyOf?: string[][];
   provider: string;
   hint: string;
 }
@@ -34,9 +37,10 @@ export const CHANNELS: ChannelDefinition[] = [
   {
     key: "email",
     label: "Email",
-    env: ["RESEND_API_KEY"],
-    provider: "resend",
-    hint: "Set RESEND_API_KEY (and EMAIL_FROM) to deliver.",
+    env: [],
+    anyOf: [["RESEND_API_KEY"], ["GMAIL_USER", "GMAIL_APP_PASSWORD"]],
+    provider: "resend | gmail-smtp",
+    hint: "Set RESEND_API_KEY, or GMAIL_USER + GMAIL_APP_PASSWORD (and EMAIL_FROM), to deliver.",
   },
   {
     key: "sms",
@@ -58,10 +62,17 @@ export function channelDefinition(channel: Channel) {
   return CHANNELS.find((item) => item.key === channel) ?? CHANNELS[0];
 }
 
-/** A channel is "configured" only when every env var it needs is present. */
+/**
+ * A channel is "configured" only when it can really deliver: email accepts
+ * either Resend or Gmail SMTP, the other two need all of their env vars.
+ */
 export function channelConfigured(channel: Channel): boolean {
   const definition = channelDefinition(channel);
-  return definition.env.every((key) => Boolean(process.env[key]?.trim()));
+  const has = (key: string) => Boolean(process.env[key]?.trim());
+  const required = definition.env.every(has);
+  const alternative =
+    !definition.anyOf || definition.anyOf.some((group) => group.every(has));
+  return required && alternative;
 }
 
 export function channelStatus() {
@@ -177,36 +188,32 @@ type DeliveryPatch = Pick<
 >;
 
 async function postEmail(message: ChannelMessage): Promise<DeliveryPatch> {
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      from: process.env.EMAIL_FROM ?? "ClientDesk <onboarding@resend.dev>",
-      to: [message.to],
-      subject: message.subject ?? "ClientDesk update",
-      text: message.body,
-    }),
-  });
-  if (!response.ok) {
-    const detail = (await response.text()).slice(0, 300);
+  if (!emailProvider()) {
     return {
       status: "failed",
-      provider: "resend",
+      provider: null,
       providerId: null,
-      error: `HTTP ${response.status}: ${detail}`,
+      error: missingProviderMessage(),
       sentAt: null,
     };
   }
-  const payload = (await response.json().catch(() => ({}))) as { id?: string };
+
+  const result = await sendViaProvider({
+    to: message.to,
+    subject: message.subject ?? "ClientDesk update",
+    text: message.body,
+    html: `<div style="font-family:ui-sans-serif,system-ui,sans-serif;font-size:14px;line-height:1.6;color:#334155;white-space:pre-line">${message.body
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")}</div>`,
+  });
+
   return {
-    status: "sent",
-    provider: "resend",
-    providerId: payload.id ?? null,
-    error: null,
-    sentAt: new Date().toISOString(),
+    status: result.error ? "failed" : "sent",
+    provider: result.provider === "gmail" ? "gmail-smtp" : result.provider,
+    providerId: result.providerId,
+    error: result.error,
+    sentAt: result.error ? null : new Date().toISOString(),
   };
 }
 

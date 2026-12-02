@@ -270,6 +270,7 @@ honest status of what is live in this build.
 | 12 | Live notifications over Server-Sent Events; Cloudinary attachment storage with database fallback | **Shipped (SSE verified live; Cloudinary path unit-tested, needs keys)** |
 | 13 | Time tracking: one running timer per person, manual entries, weekly totals per project, exact billable amounts in minor units | **Shipped (store round-trip + unit tests; E2E in CI)** |
 | 14 | Custom fields: tenant-defined fields on clients, projects and invoices — 8 types, per-type validation, required rules, dropdowns, rendered on every form + detail page, exposed over REST | **Shipped (unit tests + live render + store round-trip)** |
+| 15 | Gmail / Google Workspace SMTP transport for the outbox and campaigns, with an App-Password auth probe | **Shipped (unit tests; live SMTP auth needs a 16-character App Password)** |
 
 Money is stored in integer minor units everywhere; financial mutations are single-document
 transactions so partial states cannot be persisted.
@@ -280,8 +281,11 @@ transactions so partial states cannot be persisted.
 
 | Variable | Effect |
 | --- | --- |
-| `RESEND_API_KEY` | Actually delivers outbox email through Resend. Without it mail stays queued (visible at `/integrations`). |
-| `EMAIL_FROM` | From-address, e.g. `ClientDesk <billing@yourdomain.com>`. |
+| `RESEND_API_KEY` | Delivers outbox + campaign email through Resend (preferred when set). Without any provider mail stays queued (visible at `/integrations`). |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | Fallback transport: send through Gmail / Google Workspace SMTP (`smtp.gmail.com:465`). The password must be a 16-character **App Password** — Google rejects the normal account password over SMTP. |
+| `GMAIL_SMTP_HOST`, `GMAIL_SMTP_PORT`, `GMAIL_SMTP_SECURE` | Optional SMTP overrides (default `smtp.gmail.com`, `465`, TLS). |
+| `EMAIL_FROM` | From-address, e.g. `ClientDesk <billing@yourdomain.com>`. Defaults to the Gmail account, then Resend's demo sender. |
+| `HEALTH_PROBE_TOKEN` | Enables the token-guarded ops probe `GET /api/health?probe=email&token=…`, which runs an SMTP AUTH check against Gmail without sending mail. |
 | `APP_URL` | Absolute base URL used inside email links. |
 | `SMS_GATEWAY_URL`, `SMS_GATEWAY_TOKEN` | Generic JSON SMS gateway for the SMS channel; without them SMS stays `queued`. |
 | `SMS_SENDER_ID` | Optional alphanumeric sender shown on SMS. |

@@ -4,6 +4,12 @@ import {
   updateEmailMessage,
 } from "./repo";
 import type { EmailMessage } from "./types";
+import {
+  emailProvider,
+  emailFromAddress,
+  missingProviderMessage,
+  sendViaProvider,
+} from "./email-transport";
 
 /**
  * Email is delivered through Resend over HTTPS when RESEND_API_KEY is set.
@@ -12,7 +18,8 @@ import type { EmailMessage } from "./types";
  * would have been sent.
  */
 
-export const emailProviderName = () => (process.env.RESEND_API_KEY ? "resend" : null);
+/** "resend", "gmail" or null — see src/lib/email-transport.ts. */
+export const emailProviderName = () => emailProvider();
 
 const escape = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -165,55 +172,28 @@ async function deliver(message: EmailMessage): Promise<EmailMessage> {
     return (
       (await updateEmailMessage(message.id, {
         provider: null,
-        error: "No email provider configured — set RESEND_API_KEY to deliver queued mail.",
+        error: missingProviderMessage(),
       })) ?? message
     );
   }
 
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        from: process.env.EMAIL_FROM ?? "ClientDesk <onboarding@resend.dev>",
-        to: [message.to],
-        subject: message.subject,
-        html: message.html,
-        text: message.text ?? undefined,
-      }),
-    });
+  const result = await sendViaProvider({
+    to: message.to,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+  });
 
-    if (!response.ok) {
-      const detail = (await response.text()).slice(0, 300);
-      return (
-        (await updateEmailMessage(message.id, {
-          status: "failed",
-          provider,
-          error: `HTTP ${response.status}: ${detail}`,
-        })) ?? message
-      );
-    }
-
-    return (
-      (await updateEmailMessage(message.id, {
-        status: "sent",
-        provider,
-        error: null,
-        sentAt: new Date().toISOString(),
-      })) ?? message
-    );
-  } catch (error) {
-    return (
-      (await updateEmailMessage(message.id, {
-        status: "failed",
-        provider,
-        error: error instanceof Error ? error.message : String(error),
-      })) ?? message
-    );
-  }
+  return (
+    (await updateEmailMessage(message.id, {
+      status: result.error ? "failed" : "sent",
+      provider: result.provider,
+      error: result.error,
+      ...(result.error
+        ? {}
+        : { sentAt: new Date().toISOString(), providerId: result.providerId }),
+    })) ?? message
+  );
 }
 
 /** Renders nothing itself — callers pass subject/html from the templates above. */
