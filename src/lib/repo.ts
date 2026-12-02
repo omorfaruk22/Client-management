@@ -94,10 +94,11 @@ export async function createUser(input: {
   company?: string | null;
   roleId?: string | null;
   department?: string | null;
+  id?: string;
 }): Promise<User> {
   const store = await getStore();
   const doc: UserDoc = {
-    id: id(),
+    id: input.id ?? id(),
     name: input.name,
     email: input.email.trim().toLowerCase(),
     passwordHash: input.passwordHash,
@@ -1048,17 +1049,20 @@ export async function findRoleByKey(key: string) {
 }
 
 export async function createRole(
-  input: Pick<Role, "key" | "name" | "description" | "permissions">,
+  input: Pick<Role, "key" | "name" | "description" | "permissions"> & {
+    id?: string;
+    isSystem?: boolean;
+  },
 ) {
   const store = await getStore();
   const timestamp = now();
   const role: Role = {
-    id: id(),
+    id: input.id ?? id(),
     key: input.key,
     name: input.name,
     description: input.description,
     permissions: input.permissions,
-    isSystem: false,
+    isSystem: input.isSystem ?? false,
     createdAt: timestamp,
     updatedAt: timestamp,
   };
@@ -1089,6 +1093,39 @@ export async function deleteRole(roleId: string) {
 /* ------------------------------------------------------------------ */
 /* Team / users                                                        */
 /* ------------------------------------------------------------------ */
+
+export async function allUserDocs() {
+  const store = await getStore();
+  return store.all<UserDoc>(KINDS.users);
+}
+
+export async function allRoleDocs() {
+  const store = await getStore();
+  return store.all<Role>(KINDS.roles);
+}
+
+export async function removeRoleById(roleId: string) {
+  const store = await getStore();
+  await store.remove(KINDS.roles, roleId);
+}
+
+export async function removeUserById(userId: string) {
+  const store = await getStore();
+  await store.remove(KINDS.users, userId);
+}
+
+export async function reassignUserRole(userId: string, roleId: string | null) {
+  const store = await getStore();
+  const user = await store.get<UserDoc>(KINDS.users, userId);
+  if (!user) return;
+  await store.put(KINDS.users, { ...user, roleId });
+}
+
+export async function getUserPasswordHash(userId: string) {
+  const store = await getStore();
+  const user = await store.get<UserDoc>(KINDS.users, userId);
+  return user?.passwordHash ?? null;
+}
 
 export async function listUsers(): Promise<UserWithRole[]> {
   const store = await getStore();

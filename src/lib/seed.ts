@@ -12,6 +12,11 @@ import {
   listClients,
   listDeals,
   listLeads,
+  allRoleDocs,
+  allUserDocs,
+  reassignUserRole,
+  removeRoleById,
+  removeUserById,
   listRoles,
   listTasks,
   updateTask,
@@ -20,6 +25,7 @@ import {
 import { hashPassword } from "./auth";
 import { SYSTEM_ROLES, type SystemRole } from "./permissions";
 
+export const DEMO_USER_ID = "seed-user-demo";
 export const DEMO_EMAIL = "demo@clientdesk.app";
 export const DEMO_PASSWORD = "demo1234";
 
@@ -37,50 +43,96 @@ const cents = (amount: number) => Math.round(amount * 100);
  */
 type RoleMap = Record<string, { id: string; name: string }>;
 
-/** Creates the built-in roles once; returns them keyed by role key. */
+/**
+ * Keeps exactly one row per built-in role. Rows use deterministic ids so
+ * concurrent cold-start seeding converges instead of duplicating.
+ */
 export async function ensureSystemRoles(): Promise<RoleMap> {
-  const existing = await listRoles();
   const map: RoleMap = {};
-  for (const role of existing) map[role.key] = { id: role.id, name: role.name };
 
   for (const role of SYSTEM_ROLES as SystemRole[]) {
-    if (map[role.key]) continue;
-    const created = await createRole({
-      key: role.key,
-      name: role.name,
-      description: role.description,
-      permissions: role.permissions,
-    });
-    map[role.key] = { id: created.id, name: created.name };
+    const fixedId = `role-${role.key}`;
+    const all = await allRoleDocs();
+    const canonical = all.find((item) => item.id === fixedId);
+
+    if (!canonical) {
+      const created = await createRole({
+        id: fixedId,
+        key: role.key,
+        name: role.name,
+        description: role.description,
+        permissions: role.permissions,
+        isSystem: true,
+      });
+      map[role.key] = { id: created.id, name: created.name };
+    } else {
+      map[role.key] = { id: canonical.id, name: canonical.name };
+    }
+
+    // Collapse legacy duplicates created before ids were deterministic.
+    for (const duplicate of all) {
+      if (duplicate.key !== role.key || duplicate.id === fixedId) continue;
+      for (const user of await allUserDocs()) {
+        if (user.roleId === duplicate.id) {
+          await reassignUserRole(user.id, fixedId);
+        }
+      }
+      await removeRoleById(duplicate.id);
+    }
   }
+
   return map;
 }
 
-async function ensureTeam(roles: RoleMap) {
-  const team = [
-    { name: "Nusrat Jahan", email: "sales@clientdesk.app", role: "sales_manager", department: "Sales" },
-    { name: "Rakib Hasan", email: "finance@clientdesk.app", role: "finance_manager", department: "Finance" },
-    { name: "Priya Das", email: "pm@clientdesk.app", role: "project_manager", department: "Delivery" },
-    { name: "Shakib Al", email: "agent@clientdesk.app", role: "sales_executive", department: "Sales" },
-  ];
+const SEED_TEAM = [
+  { id: "seed-user-sales", name: "Nusrat Jahan", email: "sales@clientdesk.app", role: "sales_manager", department: "Sales" },
+  { id: "seed-user-finance", name: "Rakib Hasan", email: "finance@clientdesk.app", role: "finance_manager", department: "Finance" },
+  { id: "seed-user-pm", name: "Priya Das", email: "pm@clientdesk.app", role: "project_manager", department: "Delivery" },
+  { id: "seed-user-agent", name: "Shakib Al", email: "agent@clientdesk.app", role: "sales_executive", department: "Sales" },
+];
 
-  for (const member of team) {
-    const existing = await findUserByEmail(member.email);
-    if (existing) {
-      if (!existing.roleId && roles[member.role]) {
-        await updateUser(existing.id, { roleId: roles[member.role].id });
-      }
-      continue;
+async function ensureTeam(roles: RoleMap) {
+  for (const member of SEED_TEAM) {
+    const existing = (await allUserDocs()).find(
+      (user) => user.id === member.id || user.email === member.email,
+    );
+
+    if (!existing) {
+      await createUser({
+        id: member.id,
+        name: member.name,
+        email: member.email,
+        passwordHash: await hashPassword(DEMO_PASSWORD),
+        company: "Northstar Studio",
+        roleId: roles[member.role]?.id ?? null,
+        department: member.department,
+      });
+    } else if (!existing.roleId && roles[member.role]) {
+      await reassignUserRole(existing.id, roles[member.role].id);
     }
-    await createUser({
-      name: member.name,
-      email: member.email,
-      passwordHash: await hashPassword(DEMO_PASSWORD),
-      company: "Northstar Studio",
-      roleId: roles[member.role]?.id ?? null,
-      department: member.department,
-    });
+
+    // Remove legacy duplicates for this email, keeping the deterministic row.
+    const keepId = existing?.id ?? member.id;
+    for (const duplicate of await allUserDocs()) {
+      if (duplicate.email === member.email && duplicate.id !== keepId) {
+        await removeUserById(duplicate.id);
+      }
+    }
   }
+
+  await dedupeDemoUser(roles);
+}
+
+/** Collapses duplicate copies of the demo account created by concurrent seeding. */
+async function dedupeDemoUser(roles: RoleMap) {
+  const copies = (await allUserDocs()).filter((user) => user.email === DEMO_EMAIL);
+  if (copies.length <= 1) return;
+
+  const keep = copies.find((user) => user.id === DEMO_USER_ID) ?? copies[0];
+  for (const duplicate of copies) {
+    if (duplicate.id !== keep.id) await removeUserById(duplicate.id);
+  }
+  if (roles.super_admin) await reassignUserRole(keep.id, roles.super_admin.id);
 }
 
 export async function ensureDemoData() {
@@ -97,6 +149,7 @@ export async function ensureDemoData() {
   }
 
   const user = await createUser({
+    id: DEMO_USER_ID,
     name: "Omar Faruk",
     email: DEMO_EMAIL,
     passwordHash: await hashPassword(DEMO_PASSWORD),
