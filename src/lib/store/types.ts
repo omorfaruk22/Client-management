@@ -35,6 +35,10 @@ export const KINDS = {
   automationRules: "automationRules",
   automationRuns: "automationRuns",
   attachments: "attachments",
+  emails: "emails",
+  webhooks: "webhooks",
+  webhookDeliveries: "webhookDeliveries",
+  passwordResets: "passwordResets",
 } as const;
 
 export type Kind = (typeof KINDS)[keyof typeof KINDS];

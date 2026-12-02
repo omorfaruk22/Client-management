@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
-import { runAutomations } from "@/lib/repo";
+import { deliverWebhookEvent, runAutomations } from "@/lib/repo";
 import {
   createContact,
   createTicket,
@@ -52,6 +52,14 @@ export async function createTicketAction(form: FormData) {
     priority: ticket.priority,
     status: ticket.status,
     ownerId: ticket.assigneeId ?? user.id,
+  });
+  await deliverWebhookEvent("ticket.created", {
+    id: ticket.id,
+    subject: ticket.subject,
+    priority: ticket.priority,
+    status: ticket.status,
+    clientId: ticket.clientId,
+    slaDueAt: ticket.slaDueAt,
   });
   revalidate();
   redirect(`/support/${ticket.id}`);

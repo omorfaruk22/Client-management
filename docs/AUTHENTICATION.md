@@ -33,13 +33,18 @@ Implemented in `src/lib/totp.ts` on top of `node:crypto` — no third-party serv
 - Turning 2FA off requires the account password; regenerating codes requires a TOTP.
 - Both changes and recovery-code usage are written to the audit log.
 
-## Password changes
+## Password changes and resets
 
-Available in Settings (current password required) and as `changePasswordAction`.
-There is no email-based reset yet, because that needs an SMTP/Resend key.
+- **Change** (signed in): Settings → Password, current password required.
+- **Reset** (signed out): `/forgot-password` issues a 32-byte token stored as a SHA-256
+  hash with a 60-minute TTL; `/login/reset/<token>` sets the new password and burns the
+  token. Responses never reveal whether an account exists.
+- The reset link is delivered by the email outbox (`RESEND_API_KEY`); without a key the
+  message stays queued and is visible under `/integrations`, and an admin with
+  `users.manage` can also issue a link from the Team page.
 
 ## Not implemented yet
 
-Refresh-token rotation and email-based password reset. The session model is a single
-stateless JWT, so rotation means adding a `sessions` collection plus a `jti` claim —
-deliberately deferred rather than faked.
+Refresh-token rotation. The session model is a single stateless JWT, so rotation means
+adding a `sessions` collection plus a `jti` claim — deliberately deferred rather than
+faked.

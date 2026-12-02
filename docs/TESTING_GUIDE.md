@@ -8,6 +8,9 @@ npm test            # node:test via tsx — money, permissions, TOTP, automation
 npm run build       # production build
 ```
 
+The suite also covers webhook signing (`src/lib/signing.ts`): determinism, tamper
+rejection, `v1=` prefix handling and the 300-second replay window.
+
 `.github/workflows/ci.yml` runs those three steps on every push to `main` and on
 `arena/**` branches, plus pull requests. The suite needs no database and no network:
 it covers the pure layers (`src/lib/money.ts`, `src/lib/permissions.ts`,
@@ -37,6 +40,12 @@ It now emits `module.action` and is asserted against the module × action matrix
 - Automation: create a high-priority ticket — the seeded "Escalate high-priority
   tickets" rule writes a notification and a row in the run log. A rule with an
   amount condition below the invoice total must not fire.
+- Webhook check: run a tiny local receiver, register it in `/integrations`, create an
+  invoice — the log shows HTTP 200 and the receiver can recompute
+  `v1=HMAC-SHA256(secret, timestamp + body)` and match it. Point a webhook at a dead
+  port to confirm the failure is **logged**, not swallowed.
+- Email check: with no `RESEND_API_KEY`, "Send test email" must leave a `queued` row in
+  the outbox with the reason attached; the rendered HTML contains the formatted amount.
 - Import check: `POST /api/import` with two rows where one is a duplicate →
   redirect reports `created=1&skipped=1`; a role without `clients.write` gets
   `error=permission`.

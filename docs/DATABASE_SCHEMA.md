@@ -28,6 +28,10 @@ The domain `id` is stored as `_id` (string) and restored on read.
 | `automationRules` | Automation | `name, trigger, conditionField/Operator/Value, actionType/ActionValue, enabled, runCount, lastRunAt` |
 | `automationRuns` | Automation history | `ruleId, ruleName, trigger, recordLabel, result` |
 | `attachments` | Documents | `entityType (client\|invoice\|expense\|ticket), entityId, entityLabel, name, mimeType, size, data (base64)` |
+| `emails` | Outbound mail + outbox | `to, subject, html, kind, status (queued\|sent\|failed), provider, error, entityType, entityId, sentAt` |
+| `webhooks` | Registered endpoints | `url, secret, events[], enabled, lastStatus, lastAttemptAt` |
+| `webhookDeliveries` | Delivery log | `webhookId, event, payload, statusCode, ok, attempt, error, durationMs` |
+| `passwordResets` | One-time reset tokens | `userId, tokenHash (SHA-256), expiresAt, usedAt` |
 | `counters` | Number sequences | `_id: invoice-2026 \| quotation-2026`, `seq` |
 
 ## Invariants

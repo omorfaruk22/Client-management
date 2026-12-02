@@ -1,20 +1,68 @@
 # Integration guide
 
-## Current state
+## Outbound webhooks (live)
 
-There are **no outbound integrations wired yet** — no SMTP, WhatsApp, SMS,
-payment gateway or Cloudinary credentials exist in this deployment, so nothing is
-claimed to work. What exists is the seam where they plug in.
+Every mutation that matters fans out signed JSON to the endpoints you register in
+**Integrations** (`/integrations`).
 
-## Where to plug in
+| Event | Fired from |
+| --- | --- |
+| `invoice.created` | invoice create + repeat |
+| `payment.received` | payment recording (refunds excluded) |
+| `invoice.paid` | payment that clears the balance |
+| `quotation.accepted` | quotation status → accepted |
+| `ticket.created` | support ticket create |
+| `client.created` | client create |
+
+Request shape:
+
+```
+POST <your url>
+x-clientdesk-event: invoice.created
+x-clientdesk-timestamp: 1796213000
+x-clientdesk-signature: v1=<hex HMAC-SHA256(secret, `${timestamp}.${rawBody}`)>
+content-type: application/json
+
+{"id":"evt_…","event":"invoice.created","createdAt":"…","data":{…}}
+```
+
+Verify with `verifyWebhookSignature()` in `src/lib/signing.ts` (constant-time compare +
+300-second replay window). Delivery rules: 5-second timeout, one attempt per event,
+every attempt stored in `webhookDeliveries` with status code, duration and error, and a
+**Retry** button in the UI re-sends the exact stored payload (attempt counter increments).
+
+## Email
+
+`src/lib/email.ts` renders branded HTML and stores **every** message in the `emails`
+collection before attempting delivery.
+
+- With `RESEND_API_KEY` (and optional `EMAIL_FROM`) set, the message is POSTed to the
+  Resend HTTP API; failures are stored with the HTTP status and error text.
+- Without a key, the message stays `queued` with an explicit reason, so nothing is
+  silently dropped. The outbox is visible at `/integrations` and every row can be retried.
+- Covered flows: invoice email, payment receipt, overdue reminder, password reset, test.
+- `APP_URL` (e.g. `https://your-app.vercel.app`) is used to build absolute links inside
+  emails — without it links fall back to `http://localhost:3000`.
+
+## Password reset
+
+`/forgot-password` issues a 32-byte token (stored as a SHA-256 hash, 60-minute TTL,
+single use) and emails the link. The response is identical whether or not the address
+exists, so the form cannot be used to enumerate accounts.
+
+## Still not wired (no credentials, not faked)
+
+SSO/OAuth providers, WhatsApp Business API, SMS gateways, Cloudinary/S3 uploads
+(documents are stored in MongoDB instead), Stripe/SSLCommerz callbacks, and real-time
+sockets (Vercel functions are request-scoped, so this needs a hosted pub/sub).
+
+## Where to plug the rest in
 
 | Need | Seam |
 | --- | --- |
-| Send invoice/quotation email | `recordPayment`/invoice actions → queue an outbound email after the audit write |
-| File uploads (logos, receipts) | a `files` collection + an S3/Cloudinary client behind `DocStore`-style interface |
-| Payment gateway callback | `POST /api/webhooks/<provider>` → verify signature → `recordPayment()` (already idempotent per reference if you de-duplicate on `reference`) |
-| Real-time notifications | Server-Sent Events route or a Socket.IO service; Vercel functions are request-scoped, so a hosted pub/sub is required |
-| Automation rules | a `workflows` collection evaluated inside the mutation actions, with delayed steps on a queue (Redis/BullMQ) |
+| Payment gateway callback | `POST /api/webhooks/<provider>` → verify signature → `recordPayment()` (de-duplicate on `reference`) |
+| File uploads to S3/Cloudinary | replace the base64 body in `createAttachment()`; the permission-checked `/api/files/[id]` route stays |
+| Real-time notifications | SSE route + hosted pub/sub; webhooks already give you a push seam |
 
 ## Guardrails for anything financial
 

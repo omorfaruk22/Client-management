@@ -14,6 +14,7 @@ import {
   deleteQuotation,
   getQuotation,
   logAudit,
+  deliverWebhookEvent,
   notifyAdmins,
   recordPayment,
   runAutomations,
@@ -118,6 +119,20 @@ export async function recordPaymentAction(form: FormData) {
         : `Recorded payment of ${(amountCents / 100).toFixed(2)}`,
   });
   if (result && result.payment.kind !== "refund") {
+    await deliverWebhookEvent("payment.received", {
+      invoiceId,
+      invoiceNumber: result.state?.invoice?.number ?? null,
+      amountCents,
+      method: result.payment.method,
+      balanceCents: result.state?.balanceCents ?? null,
+    });
+    if ((result.state?.balanceCents ?? 1) === 0) {
+      await deliverWebhookEvent("invoice.paid", {
+        invoiceId,
+        invoiceNumber: result.state?.invoice?.number ?? null,
+        totalCents: result.state?.totalCents ?? null,
+      });
+    }
     await notifyAdmins({
       kind: "payment",
       title: `Payment received: ${(amountCents / 100).toFixed(2)} ${user.currency}`,
@@ -203,6 +218,12 @@ export async function setQuotationStatusAction(form: FormData) {
       amountCents: totals?.totalCents ?? 0,
       status,
       ownerId: user.id,
+    });
+    await deliverWebhookEvent("quotation.accepted", {
+      id: quote.id,
+      number: quote.number,
+      totalCents: totals?.totalCents ?? null,
+      clientId: quote.clientId,
     });
   }
   revalidate();

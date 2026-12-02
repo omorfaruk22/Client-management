@@ -13,7 +13,15 @@ import {
   setSessionCookie,
   verifyPassword,
 } from "@/lib/auth";
-import { consumeBackupCode, getTwoFactorState, getPasswordHash, setPasswordHash } from "@/lib/repo";
+import {
+  consumeBackupCode,
+  consumePasswordReset,
+  createPasswordReset,
+  getTwoFactorState,
+  getPasswordHash,
+  setPasswordHash,
+} from "@/lib/repo";
+import { resetEmail, sendEmail } from "@/lib/email";
 import { verifyTotp } from "@/lib/totp";
 import {
   countUsers,
@@ -24,7 +32,7 @@ import {
 } from "@/lib/repo";
 import { DEMO_EMAIL, ensureDemoData, ensureSystemRoles } from "@/lib/seed";
 
-export type AuthState = { error?: string } | null;
+export type AuthState = { error?: string; info?: string } | null;
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -209,4 +217,67 @@ export async function registerAction(
 
   await setSessionCookie(await createSessionToken(user.id));
   redirect("/");
+}
+
+/* Password reset (public) --------------------------------------------- */
+
+const appOrigin = () =>
+  process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+
+export async function requestPasswordResetAction(
+  _prev: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+
+  // Always answer the same way — a reset form must not reveal who has an account.
+  if (email) {
+    const user = await findUserByEmail(email);
+    if (user) {
+      const { token } = await createPasswordReset(user.id);
+      const rendered = resetEmail(`${appOrigin()}/login/reset/${token}`);
+      await sendEmail({
+        userId: user.id,
+        to: user.email,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+        kind: "password-reset",
+        entityType: "user",
+        entityId: user.id,
+        entityLabel: "Password reset",
+      });
+    }
+  }
+
+  return {
+    info: "If that address has an account, a reset link is on its way. The link lasts one hour.",
+  };
+}
+
+export async function resetPasswordAction(
+  _prev: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const token = String(formData.get("token") ?? "");
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+
+  if (password.length < 8) return { error: "Use at least 8 characters." };
+  if (password !== confirm) return { error: "The two passwords do not match." };
+
+  const reset = await consumePasswordReset(token);
+  if (!reset) return { error: "This link is invalid or has expired. Request a new one." };
+
+  await setPasswordHash(reset.userId, await hashPassword(password));
+  await logAudit({
+    userId: reset.userId,
+    userName: "Password reset",
+    module: "auth",
+    action: "password-reset",
+    recordId: reset.userId,
+    message: "Password changed through a one-time reset link",
+  });
+
+  redirect("/login?reset=1");
 }

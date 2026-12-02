@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
+import { deliverWebhookEvent } from "@/lib/repo";
 import { logAudit } from "@/lib/repo";
 import {
   createClient,
@@ -54,6 +55,13 @@ export async function createClientAction(form: FormData) {
     action: "create",
     recordId: client.id,
     message: `Created client “${client.name}”`,
+  });
+  await deliverWebhookEvent("client.created", {
+    id: client.id,
+    name: client.name,
+    company: client.company,
+    email: client.email,
+    status: client.status,
   });
   revalidate();
   redirect(`/clients/${client.id}`);

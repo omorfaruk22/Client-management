@@ -513,3 +513,79 @@ export type Attachment = {
 };
 
 export type AttachmentMeta = Omit<Attachment, "data">;
+
+/* ------------------------------------------------------------------ */
+/* Outbound email, webhooks and password resets                        */
+/* ------------------------------------------------------------------ */
+
+export type EmailStatus = "queued" | "sent" | "failed";
+
+export type EmailMessage = {
+  id: string;
+  userId: string;
+  to: string;
+  subject: string;
+  html: string;
+  text: string | null;
+  kind: "invoice" | "quotation" | "receipt" | "password-reset" | "test" | "reminder";
+  status: EmailStatus;
+  provider: string | null;
+  error: string | null;
+  entityType: string | null;
+  entityId: string | null;
+  entityLabel: string | null;
+  sentAt: string | null;
+  createdAt: string;
+};
+
+export type WebhookEvent =
+  | "invoice.created"
+  | "invoice.paid"
+  | "payment.received"
+  | "quotation.accepted"
+  | "ticket.created"
+  | "client.created";
+
+export const WEBHOOK_EVENTS: WebhookEvent[] = [
+  "invoice.created",
+  "invoice.paid",
+  "payment.received",
+  "quotation.accepted",
+  "ticket.created",
+  "client.created",
+];
+
+export type Webhook = {
+  id: string;
+  userId: string;
+  url: string;
+  secret: string;
+  events: WebhookEvent[];
+  description: string | null;
+  enabled: boolean;
+  lastStatus: number | null;
+  lastAttemptAt: string | null;
+  createdAt: string;
+};
+
+export type WebhookDelivery = {
+  id: string;
+  webhookId: string;
+  event: string;
+  payload: string;
+  statusCode: number | null;
+  ok: boolean;
+  attempt: number;
+  error: string | null;
+  durationMs: number;
+  createdAt: string;
+};
+
+export type PasswordReset = {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  expiresAt: string;
+  usedAt: string | null;
+  createdAt: string;
+};

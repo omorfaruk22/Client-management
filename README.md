@@ -52,6 +52,8 @@ reachable, `sqlite` otherwise) plus the last connection error, if any.
 | **Documents** | File attachments (up to 4 MB) attached to a client, invoice, expense or ticket, served through a permission-checked route |
 | **Automation** | If-this-then-that rules that notify, assign or re-prioritise when invoices, tickets, leads or quotations change |
 | **Notifications** | In-app notification centre fed by automation rules, payments and overdue invoices |
+| **Webhooks** | Signed outbound events (`invoice.created`, `payment.received`, `invoice.paid`, …) with a delivery log and retry |
+| **Email outbox** | Branded invoice/receipt/reminder/reset mail through Resend, or queued and inspectable when no key is set |
 | **2FA** | TOTP two-factor sign-in with single-use recovery codes, plus in-app password change |
 | **PDF & Excel** | Server-generated invoice/quotation PDFs (pdf-lib) and real .xlsx exports (exceljs) alongside CSV |
 | **Search** | One box across clients, leads, deals, quotations, invoices, projects and tickets |
@@ -89,6 +91,9 @@ records what happened so the dashboard always tells a story.
 /documents            File attachments
 /automation           Automation rules + run log
 /notifications        In-app notifications
+/integrations         Webhooks, delivery log, email outbox
+/forgot-password      Password reset request
+/login/reset/[token]  Set a new password
 /search               Global search
 /team                 Team & roles
 /roles                Permission matrix (custom roles)
@@ -254,10 +259,21 @@ honest status of what is live in this build.
 | 5b | Outbound email/SMS/WhatsApp, webhooks, campaigns, real-time sockets | Planned (needs SMTP + queue) |
 | 6 | Reports, CSV exports, global search, CSV import with column mapping | **Shipped** |
 | 7 | 2FA sign-in, recovery codes, unit-test suite, CI workflow, Dockerfile + compose | **Shipped (unit + CI)** |
-| 8 | NestJS API service, Playwright E2E, Atlas backup drill | Planned |
+| 8 | Signed webhooks, email outbox + Resend transport, password reset, integrations UI | **Shipped** |
+| 9 | NestJS API service, Playwright E2E, Atlas backup drill | Planned |
 
 Money is stored in integer minor units everywhere; financial mutations are single-document
 transactions so partial states cannot be persisted.
+
+---
+
+## Optional environment variables
+
+| Variable | Effect |
+| --- | --- |
+| `RESEND_API_KEY` | Actually delivers outbox email through Resend. Without it mail stays queued (visible at `/integrations`). |
+| `EMAIL_FROM` | From-address, e.g. `ClientDesk <billing@yourdomain.com>`. |
+| `APP_URL` | Absolute base URL used inside email links. |
 
 ---
 

@@ -12,6 +12,7 @@ import {
   CalendarDays,
   FolderOpen,
   MessagesSquare,
+  Plug,
   CheckSquare,
   FileSignature,
   FileText,
@@ -55,6 +56,7 @@ const NAV = [
   { href: "/knowledge", label: "Knowledge base", icon: BookOpen, permission: "kb.read" },
   { href: "/documents", label: "Documents", icon: FolderOpen, permission: "documents.read" },
   { href: "/automation", label: "Automation", icon: Bot, permission: "automation.read" },
+  { href: "/integrations", label: "Integrations", icon: Plug, permission: "integrations.read" },
 ];
 
 const ORG_NAV = [

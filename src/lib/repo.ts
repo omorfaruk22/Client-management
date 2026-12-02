@@ -1,9 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { getStore, KINDS } from "./store";
 import { conditionMatches, type AutomationContext } from "./automation";
+import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
+import { signWebhook } from "./signing";
 import type {
   Activity,
   Attachment,
+  EmailMessage,
+  PasswordReset,
+  Webhook,
+  WebhookDelivery,
+  WebhookEvent,
   AttachmentEntity,
   AttachmentMeta,
   AuditLog,
@@ -3032,4 +3039,258 @@ export async function syncOverdueInvoices(userId: string) {
     created += 1;
   }
   return created;
+}
+
+/* ------------------------------------------------------------------ */
+/* Outbound email                                                      */
+/* ------------------------------------------------------------------ */
+
+export async function createEmailMessage(input: {
+  userId: string;
+  to: string;
+  subject: string;
+  html: string;
+  text: string | null;
+  kind: EmailMessage["kind"];
+  entityType?: string | null;
+  entityId?: string | null;
+  entityLabel?: string | null;
+}): Promise<EmailMessage> {
+  const store = await getStore();
+  const message: EmailMessage = {
+    id: id(),
+    userId: input.userId,
+    to: input.to,
+    subject: input.subject,
+    html: input.html,
+    text: input.text,
+    kind: input.kind,
+    status: "queued",
+    provider: null,
+    error: null,
+    entityType: input.entityType ?? null,
+    entityId: input.entityId ?? null,
+    entityLabel: input.entityLabel ?? null,
+    sentAt: null,
+    createdAt: now(),
+  };
+  await store.put(KINDS.emails, message);
+  return message;
+}
+
+export async function updateEmailMessage(
+  emailId: string,
+  patch: Partial<Pick<EmailMessage, "status" | "provider" | "error" | "sentAt">>,
+) {
+  const store = await getStore();
+  const message = await store.get<EmailMessage>(KINDS.emails, emailId);
+  if (!message) return null;
+  const next = { ...message, ...patch };
+  await store.put(KINDS.emails, next);
+  return next;
+}
+
+export async function listEmailMessages(
+  options: { userId?: string; status?: string; limit?: number } = {},
+): Promise<EmailMessage[]> {
+  const store = await getStore();
+  const rows = await store.all<EmailMessage>(KINDS.emails);
+  return rows
+    .filter((row) => (options.userId ? row.userId === options.userId : true))
+    .filter((row) => (options.status ? row.status === options.status : true))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, options.limit ?? 50);
+}
+
+/* ------------------------------------------------------------------ */
+/* Webhooks                                                            */
+/* ------------------------------------------------------------------ */
+
+export async function listWebhooks(): Promise<Webhook[]> {
+  const store = await getStore();
+  const rows = await store.all<Webhook>(KINDS.webhooks);
+  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function createWebhook(
+  userId: string,
+  input: { url: string; events: WebhookEvent[]; description?: string | null },
+): Promise<Webhook> {
+  const store = await getStore();
+  const webhook: Webhook = {
+    id: id(),
+    userId,
+    url: input.url,
+    secret: `whsec_${randomBytes(24).toString("hex")}`,
+    events: input.events,
+    description: input.description ?? null,
+    enabled: true,
+    lastStatus: null,
+    lastAttemptAt: null,
+    createdAt: now(),
+  };
+  await store.put(KINDS.webhooks, webhook);
+  return webhook;
+}
+
+export async function setWebhookEnabled(webhookId: string, enabled: boolean) {
+  const store = await getStore();
+  const webhook = await store.get<Webhook>(KINDS.webhooks, webhookId);
+  if (!webhook) return null;
+  const next = { ...webhook, enabled };
+  await store.put(KINDS.webhooks, next);
+  return next;
+}
+
+export async function deleteWebhook(webhookId: string) {
+  const store = await getStore();
+  await store.remove(KINDS.webhooks, webhookId);
+}
+
+export async function listWebhookDeliveries(limit = 30): Promise<WebhookDelivery[]> {
+  const store = await getStore();
+  const rows = await store.all<WebhookDelivery>(KINDS.webhookDeliveries);
+  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
+}
+
+export { signWebhook } from "./signing";
+
+async function postWebhook(webhook: Webhook, event: string, payload: string) {
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+  const signature = signWebhook(webhook.secret, timestamp, payload);
+  const started = Date.now();
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    const response = await fetch(webhook.url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "user-agent": "ClientDesk-Webhooks/1.0",
+        "x-clientdesk-event": event,
+        "x-clientdesk-timestamp": timestamp,
+        "x-clientdesk-signature": `v1=${signature}`,
+      },
+      body: payload,
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    return { ok: response.ok, statusCode: response.status, error: null, durationMs: Date.now() - started };
+  } catch (error) {
+    return {
+      ok: false,
+      statusCode: null,
+      error: error instanceof Error ? error.message : String(error),
+      durationMs: Date.now() - started,
+    };
+  }
+}
+
+/**
+ * Fans an event out to every enabled webhook subscribed to it.
+ * Each attempt is written to the delivery log so failures are visible,
+ * not silently swallowed. Bodies are signed with HMAC-SHA256.
+ */
+export async function deliverWebhookEvent(
+  event: WebhookEvent | string,
+  data: Record<string, unknown>,
+  options: { onlyWebhookId?: string; attempt?: number } = {},
+): Promise<WebhookDelivery[]> {
+  const store = await getStore();
+  const hooks = (await listWebhooks())
+    .filter((hook) => (options.onlyWebhookId ? hook.id === options.onlyWebhookId : true))
+    .filter((hook) => hook.enabled)
+    .filter((hook) => hook.events.includes(event as WebhookEvent));
+
+  const payload = JSON.stringify({
+    id: `evt_${randomUUID()}`,
+    event,
+    createdAt: now(),
+    data,
+  });
+
+  const deliveries: WebhookDelivery[] = [];
+  for (const hook of hooks) {
+    const result = await postWebhook(hook, event, payload);
+    const delivery: WebhookDelivery = {
+      id: id(),
+      webhookId: hook.id,
+      event,
+      payload,
+      statusCode: result.statusCode,
+      ok: result.ok,
+      attempt: options.attempt ?? 1,
+      error: result.error,
+      durationMs: result.durationMs,
+      createdAt: now(),
+    };
+    await store.put(KINDS.webhookDeliveries, delivery);
+    await store.put(KINDS.webhooks, {
+      ...hook,
+      lastStatus: result.statusCode,
+      lastAttemptAt: delivery.createdAt,
+    });
+    deliveries.push(delivery);
+  }
+
+  await logAudit({
+    userId: "system",
+    userName: "Webhooks",
+    module: "integrations",
+    action: "deliver",
+    recordId: deliveries[0]?.id ?? null,
+    message: `Delivered ${event} to ${deliveries.length} endpoint(s)`,
+  });
+
+  return deliveries;
+}
+
+export async function retryWebhookDelivery(deliveryId: string) {
+  const store = await getStore();
+  const delivery = await store.get<WebhookDelivery>(KINDS.webhookDeliveries, deliveryId);
+  if (!delivery) return [];
+  const parsed = JSON.parse(delivery.payload) as { event: string; data: Record<string, unknown> };
+  return deliverWebhookEvent(parsed.event, parsed.data, {
+    onlyWebhookId: delivery.webhookId,
+    attempt: delivery.attempt + 1,
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Password resets (tokens are stored hashed)                          */
+/* ------------------------------------------------------------------ */
+
+const RESET_TTL_MINUTES = 60;
+
+const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+export async function createPasswordReset(userId: string) {
+  const store = await getStore();
+  const token = randomBytes(32).toString("base64url");
+  const reset: PasswordReset = {
+    id: id(),
+    userId,
+    tokenHash: hashToken(token),
+    expiresAt: new Date(Date.now() + RESET_TTL_MINUTES * 60_000).toISOString(),
+    usedAt: null,
+    createdAt: now(),
+  };
+  await store.put(KINDS.passwordResets, reset);
+  return { token, reset };
+}
+
+export async function consumePasswordReset(token: string) {
+  const store = await getStore();
+  const hashed = hashToken(token);
+  const rows = await store.all<PasswordReset>(KINDS.passwordResets);
+  const reset = rows.find((row) => {
+    if (row.usedAt) return false;
+    if (row.expiresAt < now()) return false;
+    const a = Buffer.from(row.tokenHash);
+    const b = Buffer.from(hashed);
+    return a.length === b.length && timingSafeEqual(a, b);
+  });
+  if (!reset) return null;
+  await store.put(KINDS.passwordResets, { ...reset, usedAt: now() });
+  return reset;
 }

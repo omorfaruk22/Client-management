@@ -4,8 +4,8 @@ Permissions are strings: `<module>.<action>` where action ∈ `read | write | ma
 `*` grants everything; `<module>.*` grants a whole module.
 
 Modules: clients, leads, deals, quotations, projects, tasks, invoices, payments,
-expenses, support, products, communications, kb, documents, automation, reports,
-users, roles, audit, settings.
+expenses, support, products, communications, kb, documents, automation,
+integrations, reports, users, roles, audit, settings.
 
 Notifications are personal and need no permission: every signed-in user reads
 their own feed at `/notifications`.
@@ -15,10 +15,10 @@ their own feed at `/notifications`.
 | Role | Access |
 | --- | --- |
 | Super Admin | `*` — everything, including roles and settings |
-| Admin | every operational module + documents, automation, reports, users, settings, audit read |
-| Sales Manager | clients, leads, deals, quotations, products read, payments read, support, communications, kb, documents, automation read, reports, users read |
+| Admin | every operational module + documents, automation, integrations, reports, users, settings, audit read |
+| Sales Manager | clients, leads, deals, quotations, products read, payments read, support, communications, kb, documents, automation read, integrations read, reports, users read |
 | Sales Executive | clients, leads, deals, quotations, tasks, projects read, products read, support, communications, kb, documents |
-| Finance Manager | invoices, payments, expenses (full), quotations read, clients/deals/projects read, documents, automation read, reports, audit |
+| Finance Manager | invoices, payments, expenses (full), quotations read, clients/deals/projects read, documents, automation read, integrations read, reports, audit |
 | Project Manager | projects, tasks (full), clients/deals/quotations/support read, communications, kb, documents, reports |
 | Employee | tasks, projects read, clients read, support read, kb read, communications read, documents read |
 

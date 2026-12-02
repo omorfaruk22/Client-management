@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
 import { getInvoice, logAudit, nextInvoiceNumber, runAutomations } from "@/lib/repo";
+import { deliverWebhookEvent } from "@/lib/repo";
 import {
   createInvoice,
   deleteInvoice,
@@ -77,6 +78,14 @@ export async function createInvoiceAction(form: FormData) {
     amountCents: totals?.totalCents ?? 0,
     status: invoice.status,
     ownerId: user.id,
+  });
+  await deliverWebhookEvent("invoice.created", {
+    id: invoice.id,
+    number: invoice.number,
+    clientId: invoice.clientId,
+    totalCents: totals?.totalCents ?? null,
+    dueDate: invoice.dueDate,
+    status: invoice.status,
   });
   revalidate();
   redirect(`/invoices/${invoice.id}`);
@@ -189,6 +198,14 @@ export async function duplicateInvoiceAction(form: FormData) {
     amountCents: repeated?.totalCents ?? 0,
     status: invoice.status,
     ownerId: user.id,
+  });
+  await deliverWebhookEvent("invoice.created", {
+    id: invoice.id,
+    number: invoice.number,
+    clientId: invoice.clientId,
+    totalCents: repeated?.totalCents ?? null,
+    dueDate: invoice.dueDate,
+    status: invoice.status,
   });
   revalidate();
   redirect(`/invoices/${invoice.id}`);
