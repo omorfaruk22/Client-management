@@ -1,5 +1,6 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { Doc, DocStore, Kind } from "./types";
 
@@ -21,9 +22,19 @@ CREATE TABLE IF NOT EXISTS counters (
 
 const globalForDb = globalThis as unknown as { __sqlite?: Database.Database };
 
+/**
+ * Serverless platforms (Vercel) expose a read-only project directory, so the
+ * fallback file has to live in the writable temp directory there. Data is not
+ * durable in that mode — set MONGODB_URI for real persistence.
+ */
+function databaseFile() {
+  if (process.env.DATABASE_FILE) return process.env.DATABASE_FILE;
+  if (process.env.VERCEL) return path.join(os.tmpdir(), "clientdesk", "app.db");
+  return path.join(process.cwd(), "data", "app.db");
+}
+
 function open() {
-  const file =
-    process.env.DATABASE_FILE ?? path.join(process.cwd(), "data", "app.db");
+  const file = databaseFile();
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new Database(file);
   db.pragma("journal_mode = WAL");
