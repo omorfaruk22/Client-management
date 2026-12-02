@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getStore } from "@/lib/store";
+import * as storeModule from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,8 @@ export async function GET() {
     return NextResponse.json({
       ok: true,
       driver: store.driver,
+      mongoConfigured: Boolean(process.env.MONGODB_URI),
+      mongoError: (storeModule as { lastMongoError?: string | null }).lastMongoError ?? null,
       users: users.length,
       time: new Date().toISOString(),
     });

@@ -7,6 +7,12 @@ export { KINDS } from "./types";
 
 let cached: Promise<DocStore> | null = null;
 
+/** Last Mongo failure, exposed by /api/health for diagnostics. */
+export let lastMongoError: string | null = null;
+
+const redact = (message: string) =>
+  message.replace(/\/\/[^@/]*@/g, "//***:***@").slice(0, 300);
+
 async function resolveStore(): Promise<DocStore> {
   if (process.env.MONGODB_URI) {
     try {
@@ -16,9 +22,12 @@ async function resolveStore(): Promise<DocStore> {
       console.info("[store] using MongoDB");
       return store;
     } catch (error) {
+      lastMongoError = redact(
+        error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+      );
       console.warn(
         "[store] MongoDB unreachable, falling back to the local SQLite store.",
-        error instanceof Error ? error.message : error,
+        lastMongoError,
       );
     }
   }
