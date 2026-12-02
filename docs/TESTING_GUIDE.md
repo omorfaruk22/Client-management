@@ -40,6 +40,14 @@ It now emits `module.action` and is asserted against the module × action matrix
 - Automation: create a high-priority ticket — the seeded "Escalate high-priority
   tickets" rule writes a notification and a row in the run log. A rule with an
   amount condition below the invoice total must not fire.
+- REST API: `npm run api:dev` then `curl /api/v1/health` (public, returns driver and
+  counts), `curl /api/v1/clients` (401 without a token), and a role without
+  `invoices.read` must get 403.
+- Playwright: `cd e2e && npx playwright install --with-deps chromium && npm test`
+  (browsers cannot be downloaded in this workspace, so these specs are unverified
+  locally and validated by the CI `e2e` job instead).
+- Backup drill: `npx tsx scripts/backup.mts` then restore into a scratch database with
+  `CLIENTDESK_DB_PATH=/tmp/x.db npx tsx scripts/restore.mts <file>` and compare counts.
 - Webhook check: run a tiny local receiver, register it in `/integrations`, create an
   invoice — the log shows HTTP 200 and the receiver can recompute
   `v1=HMAC-SHA256(secret, timestamp + body)` and match it. Point a webhook at a dead

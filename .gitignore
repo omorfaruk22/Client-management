@@ -14,3 +14,4 @@ next-env.d.ts
 data/*.db*
 
 tsconfig.tsbuildinfo
+backups/*.json

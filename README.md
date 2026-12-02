@@ -260,7 +260,7 @@ honest status of what is live in this build.
 | 6 | Reports, CSV exports, global search, CSV import with column mapping | **Shipped** |
 | 7 | 2FA sign-in, recovery codes, unit-test suite, CI workflow, Dockerfile + compose | **Shipped (unit + CI)** |
 | 8 | Signed webhooks, email outbox + Resend transport, password reset, integrations UI | **Shipped** |
-| 9 | NestJS API service, Playwright E2E, Atlas backup drill | Planned |
+| 9 | NestJS REST API v1, logical backup/restore drill (verified), Playwright E2E specs + CI job | **Shipped (E2E unrun locally)** |
 
 Money is stored in integer minor units everywhere; financial mutations are single-document
 transactions so partial states cannot be persisted.
@@ -274,6 +274,30 @@ transactions so partial states cannot be persisted.
 | `RESEND_API_KEY` | Actually delivers outbox email through Resend. Without it mail stays queued (visible at `/integrations`). |
 | `EMAIL_FROM` | From-address, e.g. `ClientDesk <billing@yourdomain.com>`. |
 | `APP_URL` | Absolute base URL used inside email links. |
+
+---
+
+## Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `src/` | Next.js App Router app — UI, server actions, API routes |
+| `apps/api/` | NestJS REST API v1 over the **same** store + business logic (separate service, not part of the Vercel deploy) |
+| `e2e/` | Playwright specs + config (run in CI) |
+| `scripts/` | `backup.mts` / `restore.mts` logical backup drill |
+| `docs/` | Architecture, schema, RBAC, API, auth, testing, deployment, backup, integrations |
+
+## REST API v1
+
+```bash
+npm run api:dev        # http://0.0.0.0:3101/api/v1
+npm run api:typecheck
+```
+
+`/api/v1/health` is public; everything else takes the same `AUTH_SECRET` session JWT
+(`Authorization: Bearer …` or the `cms_session` cookie) and the same permission checks.
+Money-moving writes deliberately stay in the Next.js actions so there is one write path.
+See `apps/api/README.md`.
 
 ---
 

@@ -30,7 +30,7 @@ const globalForDb = globalThis as unknown as { __sqlite?: Database.Database };
 function databaseFile() {
   if (process.env.DATABASE_FILE) return process.env.DATABASE_FILE;
   if (process.env.VERCEL) return path.join(os.tmpdir(), "clientdesk", "app.db");
-  return path.join(process.cwd(), "data", "app.db");
+  return process.env.CLIENTDESK_DB_PATH ?? path.join(process.cwd(), "data", "app.db");
 }
 
 function open() {

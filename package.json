@@ -9,7 +9,12 @@
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
-    "test:watch": "node --import tsx --test --watch tests/*.test.ts"
+    "test:watch": "node --import tsx --test --watch tests/*.test.ts",
+    "api:dev": "npm --prefix apps/api run dev",
+    "api:typecheck": "npm --prefix apps/api run typecheck",
+    "backup": "tsx scripts/backup.mts",
+    "restore": "tsx scripts/restore.mts",
+    "e2e": "npm --prefix e2e test"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

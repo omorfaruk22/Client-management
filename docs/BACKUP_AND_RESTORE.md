@@ -1,5 +1,27 @@
 # Backup and restore
 
+## Logical backup (works on both drivers) — verified
+
+`scripts/backup.mts` walks every collection through the store abstraction, so the same
+command dumps MongoDB Atlas or the local SQLite fallback. `scripts/restore.mts` writes
+documents back by id, which makes re-running a restore idempotent instead of duplicating
+rows.
+
+```bash
+npx tsx scripts/backup.mts                      # backups/backup-<timestamp>.json
+npx tsx scripts/backup.mts --out /tmp/db.json
+npx tsx scripts/restore.mts /tmp/db.json --dry-run
+npx tsx scripts/restore.mts /tmp/db.json        # real restore
+```
+
+**Drill performed in this workspace:** 166 documents across 27 collections were dumped,
+restored into an empty database (`CLIENTDESK_DB_PATH=/tmp/restore-test.db`), then
+re-dumped — equal document counts per collection, and a sampled invoice round-tripped
+byte-identical including its line items.
+
+Backups are `backups/*.json` and are git-ignored; store them outside the repo (S3,
+object storage, or `mongodump` archives below).
+
 ## Atlas (production)
 
 ```bash

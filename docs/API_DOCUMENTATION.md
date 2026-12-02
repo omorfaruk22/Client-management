@@ -39,3 +39,20 @@ CSV files are UTF-8 with a `text/csv` content type and a dated filename.
 
 Every action validates input, checks `requirePermission`, writes an audit entry and
 revalidates the layout.
+
+## NestJS REST API v1 (`apps/api`)
+
+A second delivery channel over the same data layer, for integrations that would rather
+call JSON than scrape pages. Base path `/api/v1`, default port 3101.
+
+| Method | Path | Permission |
+| --- | --- | --- |
+| GET | `/health` | public |
+| GET | `/clients?search=&status=` · `/clients/:id` | `clients.read` |
+| GET/POST | `/clients/:id/interactions` | `communications.read` / `.write` |
+| GET | `/invoices`, `/invoices/:id` | `invoices.read` |
+| GET | `/payments`, `/expenses`, `/products`, `/reports` | matching `*.read` |
+| GET | `/leads`, `/deals`, `/projects`, `/tasks`, `/tickets`, `/automation/runs` | matching `*.read` |
+
+Auth is the same HS256 session token; `@Require("invoices.read")` decorators are enforced
+by a global guard, so the 401/403 behaviour matches the web app exactly.
