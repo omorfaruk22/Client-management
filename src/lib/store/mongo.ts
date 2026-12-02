@@ -38,7 +38,9 @@ async function getDb(): Promise<Db> {
 const clean = <T,>(doc: Record<string, any> | null): T | null => {
   if (!doc) return null;
   const { _id, ...rest } = doc;
-  return rest as T;
+  // Documents store the domain id as `_id`; every repository read needs `id`,
+  // so restore it here instead of dropping it.
+  return { ...rest, id: String(_id) } as T;
 };
 
 export function createMongoStore(): DocStore {
