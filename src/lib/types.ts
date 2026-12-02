@@ -30,6 +30,9 @@ export type UserWithRole = User & {
   permissions: string[];
 };
 
+/** Tenant-defined answers, keyed by CustomFieldDef.key. Always strings. */
+export type CustomValues = Record<string, string>;
+
 export type ClientStatus = "lead" | "active" | "inactive" | "archived";
 
 export type Client = {
@@ -44,6 +47,8 @@ export type Client = {
   status: ClientStatus;
   tags: string;
   notes: string | null;
+  /** Answers to workspace-defined custom fields. */
+  custom?: CustomValues;
   createdAt: string;
   updatedAt: string;
 };
@@ -72,6 +77,8 @@ export type Project = {
   budgetCents: number;
   startDate: string | null;
   dueDate: string | null;
+  /** Answers to workspace-defined custom fields. */
+  custom?: CustomValues;
   createdAt: string;
   updatedAt: string;
 };
@@ -120,6 +127,8 @@ export type Invoice = {
   taxRate: number;
   notes: string | null;
   paidAt: string | null;
+  /** Answers to workspace-defined custom fields. */
+  custom?: CustomValues;
   createdAt: string;
   updatedAt: string;
 };

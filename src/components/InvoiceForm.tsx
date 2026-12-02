@@ -6,6 +6,8 @@ import { Plus, Trash2 } from "lucide-react";
 import { SubmitButton } from "@/components/forms";
 import { centsToInput, formatMoney, invoiceStatus } from "@/lib/utils";
 import type { InvoiceWithMeta } from "@/lib/types";
+import type { CustomFieldDef } from "@/lib/custom-fields";
+import { CustomFieldsForm } from "@/components/CustomFields";
 
 type Row = {
   key: string;
@@ -33,6 +35,7 @@ export function InvoiceForm({
   defaultDueDate,
   currency,
   cancelHref,
+  customFields = [],
 }: {
   action: (formData: FormData) => Promise<void>;
   clients: Array<{ id: string; name: string; company: string | null }>;
@@ -45,6 +48,7 @@ export function InvoiceForm({
   defaultDueDate: string;
   currency: string;
   cancelHref: string;
+  customFields?: CustomFieldDef[];
 }) {
   const [clientId, setClientId] = useState(
     invoice?.clientId ?? defaultClientId ?? clients[0]?.id ?? "",
@@ -230,6 +234,8 @@ export function InvoiceForm({
               placeholder="Payment terms, thank-you note, bank details…"
             />
           </section>
+
+          <CustomFieldsForm defs={customFields} values={invoice?.custom} />
         </div>
 
         <div className="space-y-4">

@@ -4,7 +4,7 @@
 
 ```bash
 npm run typecheck   # tsc --noEmit
-npm test            # node:test via tsx — money, permissions, TOTP, automation, refresh, messaging, storage, time
+npm test            # node:test via tsx — money, permissions, TOTP, automation, refresh, messaging, storage, time, custom fields
 npm run build       # production build
 ```
 
@@ -47,6 +47,13 @@ It now emits `module.action` and is asserted against the module × action matrix
 - Time tracking: `node --import tsx --test tests/time.test.ts` — elapsed seconds,
   h/m labels, billable rounding in minor units, manual input validation, UTC week
   boundaries, per-project totals (6 tests)
+- Custom fields: `node --import tsx --test tests/custom-fields.test.ts` — key
+  normalisation, definition validation (entity/type/dropdown options), option parsing,
+  number/date/email/url coercion, required + checkbox rules, form namespacing, merging
+  (unknown keys dropped), display formatting and sorting (11 tests)
+- Custom field round-trip: run `npx tsx scripts/seed.mts`, then open `/custom-fields`
+  (the four demo fields are seeded), add a field, save it on a client and confirm the
+  value on the client page; deleting the field must keep `client.custom` on the record
 - Storage: `node --import tsx --test tests/storage.test.ts` — driver selection,
   `CLOUDINARY_URL` parsing, signature vector, signed request shape (stubbed fetch),
   and the failure path (7 tests)

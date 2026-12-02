@@ -4,7 +4,13 @@ import { createInvoiceAction } from "@/app/actions/invoices";
 import { InvoiceForm } from "@/components/InvoiceForm";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
-import { clientOptions, listProjects, nextInvoiceNumber } from "@/lib/repo";
+import {
+  clientOptions,
+  customFieldsFor,
+  listProjects,
+  nextInvoiceNumber,
+} from "@/lib/repo";
+import { customErrorBanner } from "@/lib/custom-fields";
 import { addDaysISO, todayISO } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -12,15 +18,23 @@ export const dynamic = "force-dynamic";
 export default async function NewInvoicePage({
   searchParams,
 }: {
-  searchParams: Promise<{ clientId?: string; projectId?: string }>;
+  searchParams: Promise<{
+    clientId?: string;
+    projectId?: string;
+    error?: string;
+    fields?: string;
+  }>;
 }) {
   const user = await requirePermission("invoices.write");
-  const [clients, projects, number, params] = await Promise.all([
+  const [clients, projects, number, params, customFields] = await Promise.all([
     clientOptions(user.id),
     listProjects(user.id),
     nextInvoiceNumber(user.id),
     searchParams,
+    customFieldsFor("invoice"),
   ]);
+  const banner =
+    params.error === "custom" ? customErrorBanner(params.fields) : null;
 
   return (
     <div>
@@ -34,6 +48,11 @@ export default async function NewInvoicePage({
         title="New invoice"
         subtitle="Pick a client, add line items and send it out."
       />
+      {banner ? (
+        <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-100 ring-inset">
+          {banner}
+        </p>
+      ) : null}
 
       {clients.length === 0 ? (
         <div className="card">
@@ -57,6 +76,7 @@ export default async function NewInvoicePage({
             name: project.name,
             clientId: project.clientId,
           }))}
+          customFields={customFields}
           defaultNumber={number}
           defaultClientId={params.clientId}
           defaultProjectId={params.projectId}

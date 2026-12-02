@@ -24,7 +24,8 @@ import {
   SectionCard,
 } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
-import { getProject, listInvoices, listTasks } from "@/lib/repo";
+import { customFieldsFor, getProject, listInvoices, listTasks } from "@/lib/repo";
+import { CustomFieldsList } from "@/components/CustomFields";
 import {
   cn,
   daysUntil,
@@ -48,9 +49,10 @@ export default async function ProjectDetailPage({
   const project = await getProject(user.id, id);
   if (!project) notFound();
 
-  const [tasks, invoices] = await Promise.all([
+  const [tasks, invoices, customFields] = await Promise.all([
     listTasks(user.id, { projectId: project.id }),
     listInvoices(user.id, { projectId: project.id }),
+    customFieldsFor("project"),
   ]);
 
   const currency = user.currency;
@@ -254,6 +256,14 @@ export default async function ProjectDetailPage({
               </div>
             ) : null}
           </div>
+
+          {customFields.length > 0 ? (
+            <SectionCard title="Custom fields" description="Defined by your workspace">
+              <div className="p-5">
+                <CustomFieldsList defs={customFields} values={project.custom} />
+              </div>
+            </SectionCard>
+          ) : null}
 
           <SectionCard
             title="Invoices"

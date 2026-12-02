@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { Project } from "@/lib/types";
+import type { CustomFieldDef } from "@/lib/custom-fields";
+import { CustomFieldsForm } from "@/components/CustomFields";
 import { SubmitButton } from "@/components/forms";
 import { centsToInput } from "@/lib/utils";
 
@@ -16,12 +18,14 @@ export function ProjectForm({
   project,
   clients,
   defaultClientId,
+  customFields = [],
   cancelHref = "/projects",
 }: {
   action: (formData: FormData) => Promise<void>;
   project?: Project | null;
   clients: Array<{ id: string; name: string; company: string | null }>;
   defaultClientId?: string;
+  customFields?: CustomFieldDef[];
   cancelHref?: string;
 }) {
   return (
@@ -136,6 +140,8 @@ export function ProjectForm({
           </div>
         </div>
       </section>
+
+      <CustomFieldsForm defs={customFields} values={project?.custom} />
 
       <div className="flex items-center justify-end gap-2">
         <Link href={cancelHref} className="btn-secondary">

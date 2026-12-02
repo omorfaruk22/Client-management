@@ -72,3 +72,17 @@ call, best-effort.
 `endedAt === null` means the timer is still running; starting a second timer closes
 the first automatically. `amountCents = round(durationSeconds × hourlyRateCents / 3600)`
 so values stay integer minor units and are frozen when the timer stops.
+
+## Custom fields
+
+| Collection | Purpose |
+| --- | --- |
+| `customFields` | One row per tenant-defined field: `entity` (`client` \| `project` \| `invoice`), mutable `label`, immutable `key`, `type` (`text` \| `textarea` \| `number` \| `date` \| `select` \| `checkbox` \| `url` \| `email`), `options[]` for dropdowns, `required`, `help`, `order`. |
+
+Answers are **not** a separate collection: they live on the record itself as
+`client.custom[key] = "string"`, which keeps reads to a single document. Values are
+always strings (`"true"` for a ticked checkbox, `""` for unanswered), `key` is unique
+per entity and capped at 25 fields per entity, and deleting a definition never rewrites
+existing records — the orphaned value is simply ignored until the same key is re-added.
+`normalizeCustomKey()` turns "VAT number" into `vat_number`, so the key is stable even
+when the label is renamed later.

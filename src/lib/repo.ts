@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { getStore, KINDS } from "./store";
 import { conditionMatches, type AutomationContext } from "./automation";
+import {
+  CUSTOM_FIELD_LIMIT,
+  sortFields,
+  type CustomEntity,
+  type CustomFieldDef,
+} from "./custom-fields";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { signWebhook } from "./signing";
 import type {
@@ -313,6 +319,7 @@ export async function createClient(
     status?: ClientStatus;
     tags?: string | null;
     notes?: string | null;
+    custom?: Record<string, string>;
   },
 ) {
   const store = await getStore();
@@ -329,6 +336,7 @@ export async function createClient(
     status: data.status ?? "lead",
     tags: data.tags ?? "",
     notes: data.notes ?? null,
+    custom: data.custom ?? {},
     createdAt: timestamp,
     updatedAt: timestamp,
   };
@@ -477,6 +485,7 @@ export async function createProject(
     budgetCents?: number;
     startDate?: string | null;
     dueDate?: string | null;
+    custom?: Record<string, string>;
   },
 ) {
   const store = await getStore();
@@ -491,6 +500,7 @@ export async function createProject(
     budgetCents: data.budgetCents ?? 0,
     startDate: data.startDate ?? null,
     dueDate: data.dueDate ?? null,
+    custom: data.custom ?? {},
     createdAt: timestamp,
     updatedAt: timestamp,
   };
@@ -819,6 +829,7 @@ export async function createInvoice(
     taxRate?: number;
     notes?: string | null;
     status?: InvoiceStatus;
+    custom?: Record<string, string>;
     items: Array<{ description: string; quantity: number; unitPriceCents: number }>;
   },
 ) {
@@ -847,6 +858,7 @@ export async function createInvoice(
     taxRate: data.taxRate ?? 0,
     notes: data.notes ?? null,
     paidAt: data.status === "paid" ? timestamp : null,
+    custom: data.custom ?? {},
     createdAt: timestamp,
     updatedAt: timestamp,
     items,
@@ -3624,4 +3636,105 @@ export async function projectTimeTotals(from: string, to: string) {
     totals.set(key, bucket);
   }
   return [...totals.values()].sort((a, b) => b.seconds - a.seconds);
+}
+
+/* ------------------------------------------------------------------ */
+/* Custom fields                                                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Every custom-field definition in the workspace, ordered for display.
+ * Definitions are workspace-wide on purpose: a field added to clients must
+ * apply to every client, not just the ones its author created.
+ */
+export async function listCustomFields(entity?: CustomEntity): Promise<CustomFieldDef[]> {
+  const store = await getStore();
+  const fields = await store.all<CustomFieldDef>(KINDS.customFields);
+  return sortFields(fields, entity);
+}
+
+export async function getCustomField(fieldId: string): Promise<CustomFieldDef | null> {
+  if (!fieldId) return null;
+  const store = await getStore();
+  return store.get<CustomFieldDef>(KINDS.customFields, fieldId);
+}
+
+type CustomFieldData = {
+  entity: CustomEntity;
+  key: string;
+  label: string;
+  type: CustomFieldDef["type"];
+  options: string[];
+  required: boolean;
+  help: string | null;
+};
+
+/** Creates a definition, enforcing the per-entity cap and unique keys. */
+export async function createCustomField(
+  userId: string,
+  data: CustomFieldData,
+): Promise<{ ok: true; field: CustomFieldDef } | { ok: false; error: string }> {
+  const store = await getStore();
+  const existing = await listCustomFields(data.entity);
+
+  if (existing.length >= CUSTOM_FIELD_LIMIT) {
+    return { ok: false, error: "limit" };
+  }
+  if (existing.some((field) => field.key === data.key)) {
+    return { ok: false, error: "duplicate" };
+  }
+
+  const timestamp = now();
+  const field: CustomFieldDef = {
+    id: id(),
+    userId,
+    entity: data.entity,
+    key: data.key,
+    label: data.label,
+    type: data.type,
+    options: data.options,
+    required: data.required,
+    help: data.help,
+    order: existing.length,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  await store.put(KINDS.customFields, field);
+  return { ok: true, field };
+}
+
+/** Edits a definition. The storage key is immutable — answers are keyed by it. */
+export async function updateCustomField(
+  fieldId: string,
+  data: Partial<Omit<CustomFieldData, "entity" | "key">> & { order?: number },
+): Promise<{ ok: true; field: CustomFieldDef } | { ok: false; error: string }> {
+  const store = await getStore();
+  const existing = await getCustomField(fieldId);
+  if (!existing) return { ok: false, error: "missing" };
+
+  const updated: CustomFieldDef = {
+    ...existing,
+    ...data,
+    id: existing.id,
+    userId: existing.userId,
+    entity: existing.entity,
+    key: existing.key,
+    updatedAt: now(),
+  };
+  await store.put(KINDS.customFields, updated);
+  return { ok: true, field: updated };
+}
+
+/** Removes a definition. Answers already stored on records are left untouched. */
+export async function deleteCustomField(fieldId: string): Promise<boolean> {
+  const store = await getStore();
+  const existing = await getCustomField(fieldId);
+  if (!existing) return false;
+  await store.remove(KINDS.customFields, fieldId);
+  return true;
+}
+
+/** Definitions for one entity, ready to render in a form. */
+export async function customFieldsFor(entity: CustomEntity): Promise<CustomFieldDef[]> {
+  return listCustomFields(entity);
 }

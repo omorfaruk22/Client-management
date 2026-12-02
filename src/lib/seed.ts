@@ -1,5 +1,6 @@
 import {
   createClient,
+  createCustomField,
   createDeal,
   createInvoice,
   createLead,
@@ -10,6 +11,7 @@ import {
   createUser,
   findUserByEmail,
   listClients,
+  listCustomFields,
   listDeals,
   listInvoices,
   listLeads,
@@ -40,6 +42,7 @@ import {
   updateTask,
   updateUser,
 } from "./repo";
+import { validateDefinition } from "./custom-fields";
 import { hashPassword } from "./auth";
 import { SYSTEM_ROLES, type SystemRole } from "./permissions";
 
@@ -166,6 +169,34 @@ async function dedupeDemoUser(roles: RoleMap) {
   if (roles.super_admin) await reassignUserRole(keep.id, roles.super_admin.id);
 }
 
+/**
+ * A few starter custom fields so the feature is visible in a fresh workspace.
+ * Idempotent: keys that already exist are left alone.
+ */
+export async function ensureCustomFields() {
+  const specs = [
+    { entity: "client", label: "VAT / BIN number", type: "text" },
+    { entity: "client", label: "Client tier", type: "select", options: "Retainer, Project, One-off" },
+    { entity: "project", label: "Contract type", type: "select", options: "Fixed price, Time & materials, Retainer" },
+    { entity: "invoice", label: "PO number", type: "text" },
+  ] as const;
+
+  const existing = await listCustomFields();
+  const actor = await findUserByEmail(DEMO_EMAIL);
+  if (!actor) return;
+
+  for (const spec of specs) {
+    const parsed = validateDefinition(spec);
+    if (!parsed.ok) continue;
+    const taken = existing.some(
+      (field) => field.entity === parsed.value.entity && field.key === parsed.value.key,
+    );
+    if (taken) continue;
+    const created = await createCustomField(actor.id, parsed.value);
+    if (created.ok) existing.push(created.field);
+  }
+}
+
 export async function ensureDemoData() {
   const roles = await ensureSystemRoles();
   const existing = await findUserByEmail(DEMO_EMAIL);
@@ -178,6 +209,7 @@ export async function ensureDemoData() {
     await ensurePipeline();
     await ensureOperations();
     await ensureKnowledge();
+    await ensureCustomFields();
     return false;
   }
 

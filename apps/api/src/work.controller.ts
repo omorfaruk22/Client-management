@@ -3,6 +3,7 @@ import { Require } from "./auth";
 import {
   listAutomationRuns,
   listCampaigns,
+  listCustomFields,
   listChannelMessages,
   listDeals,
   listTimeEntries,
@@ -48,6 +49,18 @@ export class WorkController {
   @Require("time.read")
   async timeEntries(@Query("projectId") projectId?: string) {
     const rows = await listTimeEntries({ projectId: projectId || undefined, limit: 100 });
+    return { data: rows, count: rows.length };
+  }
+
+  /** Workspace-defined custom fields, so external tools can render the same forms. */
+  @Get("custom-fields")
+  @Require("custom.read")
+  async customFields(@Query("entity") entity?: string) {
+    const rows = await listCustomFields(
+      entity === "client" || entity === "project" || entity === "invoice"
+        ? entity
+        : undefined,
+    );
     return { data: rows, count: rows.length };
   }
 

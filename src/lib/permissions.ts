@@ -30,6 +30,7 @@ export const MODULES = [
   { key: "roles", label: "Roles" },
   { key: "audit", label: "Audit log" },
   { key: "settings", label: "Settings" },
+  { key: "custom", label: "Custom fields" },
 ] as const;
 
 export const ACTIONS = [
@@ -102,6 +103,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
         "reports",
         "users",
         "settings",
+        "custom",
       ],
       ["read", "write", "manage"],
     ).concat(["audit.read", "roles.read"]),
@@ -140,6 +142,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
       "integrations.read",
       "reports.read",
       "users.read",
+      "custom.read",
     ],
   },
   {
@@ -170,6 +173,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
       "kb.read",
       "documents.read",
       "documents.write",
+      "custom.read",
     ],
   },
   {
@@ -199,6 +203,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
       "documents.write",
       "automation.read",
       "integrations.read",
+      "custom.read",
     ],
   },
   {
@@ -227,6 +232,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
       "kb.read",
       "documents.read",
       "documents.write",
+      "custom.read",
     ],
   },
   {
@@ -244,6 +250,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
       "kb.read",
       "communications.read",
       "documents.read",
+      "custom.read",
     ],
   },
 ];

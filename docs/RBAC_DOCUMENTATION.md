@@ -5,7 +5,13 @@ Permissions are strings: `<module>.<action>` where action ∈ `read | write | ma
 
 Modules: clients, leads, deals, quotations, projects, tasks, invoices, payments,
 expenses, support, projects, time, tasks, products, communications, campaigns, kb, documents, automation,
-integrations, reports, users, roles, audit, settings.
+integrations, reports, users, roles, audit, settings, custom.
+
+`custom` gates the tenant-defined custom-field **definitions** (`/custom-fields`):
+`custom.read` for everyone (so roles can see the fields), `custom.write` to add or
+rename, `custom.manage` to delete. The *answers* need no extra permission — they are
+part of the client/project/invoice record, so `clients.write`, `projects.write` and
+`invoices.write` already cover them.
 
 Notifications are personal and need no permission: every signed-in user reads
 their own feed at `/notifications`.
@@ -15,7 +21,7 @@ their own feed at `/notifications`.
 | Role | Access |
 | --- | --- |
 | Super Admin | `*` — everything, including roles and settings |
-| Admin | every operational module + documents, automation, integrations, reports, users, settings, audit read |
+| Admin | every operational module + documents, automation, integrations, reports, users, settings, custom fields, audit read |
 | Sales Manager | clients, leads, deals, quotations, products read, payments read, support, communications, kb, documents, automation read, integrations read, reports, users read |
 | Sales Executive | clients, leads, deals, quotations, tasks, projects read, products read, support, communications, kb, documents |
 | Finance Manager | invoices, payments, expenses (full), quotations read, clients/deals/projects read, documents, automation read, integrations read, reports, audit |

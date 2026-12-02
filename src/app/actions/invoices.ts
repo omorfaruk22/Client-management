@@ -8,9 +8,11 @@ import { deliverWebhookEvent } from "@/lib/repo";
 import {
   createInvoice,
   deleteInvoice,
+  listCustomFields,
   setInvoiceStatus,
   updateInvoice,
 } from "@/lib/repo";
+import { mergeCustomValues, readCustomValues } from "@/lib/custom-fields";
 import type { InvoiceItem, InvoiceStatus } from "@/lib/types";
 import { toCents } from "@/lib/utils";
 
@@ -42,6 +44,12 @@ function readItems(form: FormData): InvoiceItem[] {
     .filter((item) => item.description.length > 0);
 }
 
+async function readInvoiceCustom(form: FormData) {
+  const defs = await listCustomFields("invoice");
+  const { values, errors } = readCustomValues(defs, form);
+  return { values: mergeCustomValues(defs, values), errors };
+}
+
 export async function createInvoiceAction(form: FormData) {
   const user = await requirePermission("invoices.write");
   const clientId = String(form.get("clientId") ?? "");
@@ -49,6 +57,12 @@ export async function createInvoiceAction(form: FormData) {
 
   const status = String(form.get("status") ?? "draft") as InvoiceStatus;
   const items = readItems(form);
+  const custom = await readInvoiceCustom(form);
+  if (custom.errors.length > 0) {
+    redirect(
+      `/invoices/new?error=custom&fields=${encodeURIComponent(custom.errors.join(","))}`,
+    );
+  }
   const invoice = await createInvoice(user.id, {
     clientId,
     projectId: str(form, "projectId"),
@@ -58,6 +72,7 @@ export async function createInvoiceAction(form: FormData) {
     taxRate: Number.parseFloat(String(form.get("taxRate") ?? "0")) || 0,
     notes: str(form, "notes"),
     status: STATUSES.includes(status) ? status : "draft",
+    custom: custom.values,
     items: items.length
       ? items
       : [{ description: "Services", quantity: 1, unitPriceCents: 0 }],
@@ -96,6 +111,12 @@ export async function updateInvoiceAction(form: FormData) {
   const invoiceId = String(form.get("id") ?? "");
   const status = String(form.get("status") ?? "draft") as InvoiceStatus;
   const items = readItems(form);
+  const custom = await readInvoiceCustom(form);
+  if (custom.errors.length > 0) {
+    redirect(
+      `/invoices/${invoiceId}/edit?error=custom&fields=${encodeURIComponent(custom.errors.join(","))}`,
+    );
+  }
 
   await updateInvoice(user.id, invoiceId, {
     clientId: String(form.get("clientId") ?? ""),
@@ -106,6 +127,7 @@ export async function updateInvoiceAction(form: FormData) {
     taxRate: Number.parseFloat(String(form.get("taxRate") ?? "0")) || 0,
     notes: str(form, "notes"),
     status: STATUSES.includes(status) ? status : "draft",
+    custom: custom.values,
     items: items.map((item) => ({ ...item, invoiceId })),
   });
   await logAudit({
@@ -175,6 +197,7 @@ export async function duplicateInvoiceAction(form: FormData) {
     taxRate: source.taxRate,
     notes: source.notes,
     status: "draft",
+    custom: source.custom ?? {},
     items: (source.items ?? []).map((item) => ({
       description: item.description,
       quantity: item.quantity,

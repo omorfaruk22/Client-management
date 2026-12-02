@@ -28,6 +28,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Timer,
   TrendingUp,
@@ -69,6 +70,12 @@ const ORG_NAV = [
   { href: "/team", label: "Team", icon: UserCog, permission: "users.read" },
   { href: "/roles", label: "Roles", icon: ShieldCheck, permission: "roles.read" },
   { href: "/audit-logs", label: "Audit log", icon: ScrollText, permission: "audit.read" },
+  {
+    href: "/custom-fields",
+    label: "Custom fields",
+    icon: SlidersHorizontal,
+    permission: "custom.read",
+  },
 ];
 
 export function AppShell({

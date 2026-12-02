@@ -13,6 +13,8 @@ import {
   updateClient,
 } from "@/lib/repo";
 import type { ClientStatus } from "@/lib/types";
+import { mergeCustomValues, readCustomValues } from "@/lib/custom-fields";
+import { listCustomFields } from "@/lib/repo";
 
 const revalidate = () => {
   revalidatePath("/", "layout");
@@ -44,10 +46,25 @@ function readClientForm(form: FormData) {
   };
 }
 
+/**
+ * Reads the answers for the workspace's client custom fields. Returns the values
+ * to persist, or the labels that failed validation so the caller can bounce the
+ * user back to the form instead of silently dropping their input.
+ */
+async function readClientCustom(form: FormData) {
+  const defs = await listCustomFields("client");
+  const { values, errors } = readCustomValues(defs, form);
+  return { values: mergeCustomValues(defs, values), errors };
+}
+
 export async function createClientAction(form: FormData) {
   const user = await requirePermission("clients.write");
   const data = readClientForm(form);
-  const client = await createClient(user.id, data);
+  const custom = await readClientCustom(form);
+  if (custom.errors.length > 0) {
+    redirect(`/clients/new?error=custom&fields=${encodeURIComponent(custom.errors.join(","))}`);
+  }
+  const client = await createClient(user.id, { ...data, custom: custom.values });
   await logAudit({
     userId: user.id,
     userName: user.name,
@@ -71,7 +88,13 @@ export async function updateClientAction(form: FormData) {
   const user = await requirePermission("clients.write");
   const clientId = String(form.get("id") ?? "");
   const data = readClientForm(form);
-  await updateClient(user.id, clientId, data);
+  const custom = await readClientCustom(form);
+  if (custom.errors.length > 0) {
+    redirect(
+      `/clients/${clientId}/edit?error=custom&fields=${encodeURIComponent(custom.errors.join(","))}`,
+    );
+  }
+  await updateClient(user.id, clientId, { ...data, custom: custom.values });
   await logAudit({
     userId: user.id,
     userName: user.name,

@@ -30,6 +30,7 @@ import {
 } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
 import {
+  customFieldsFor,
   getClient,
   listContacts,
   listInvoices,
@@ -41,6 +42,7 @@ import {
 } from "@/lib/repo";
 import { createContactAction, deleteContactAction } from "@/app/actions/support";
 import { can } from "@/lib/permissions";
+import { CustomFieldsList } from "@/components/CustomFields";
 import {
   clientStatus,
   formatDate,
@@ -64,7 +66,8 @@ export default async function ClientDetailPage({
   const client = await getClient(user.id, id);
   if (!client) notFound();
 
-  const [projects, invoices, tasks, notes, contacts, tickets, interactions] = await Promise.all([
+  const [projects, invoices, tasks, notes, contacts, tickets, interactions, clientFields] =
+    await Promise.all([
     listProjects(user.id, { clientId: client.id }),
     listInvoices(user.id, { clientId: client.id }),
     listTasks(user.id, { clientId: client.id }),
@@ -72,6 +75,7 @@ export default async function ClientDetailPage({
     listContacts(client.id),
     listTickets({ clientId: client.id }),
     listInteractions({ clientId: client.id, limit: 8 }),
+    customFieldsFor("client"),
   ]);
   const canEditContacts = can(user.permissions, "clients.write");
 
@@ -313,6 +317,14 @@ export default async function ClientDetailPage({
         </div>
 
         <div className="space-y-4">
+          {clientFields.length > 0 ? (
+            <SectionCard title="Custom fields" description="Defined by your workspace">
+              <div className="p-5">
+                <CustomFieldsList defs={clientFields} values={client.custom} />
+              </div>
+            </SectionCard>
+          ) : null}
+
           <SectionCard title="Contact">
             <dl className="space-y-3 p-5 text-sm">
               {[

@@ -19,7 +19,8 @@ import { ConfirmForm } from "@/components/forms";
 import { PrintButton } from "@/components/PrintButton";
 import { Badge, PageHeader } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
-import { getInvoice, listPayments } from "@/lib/repo";
+import { customFieldsFor, getInvoice, listPayments } from "@/lib/repo";
+import { CustomFieldsList } from "@/components/CustomFields";
 import { recordPaymentAction, deletePaymentAction } from "@/app/actions/billing";
 import { duplicateInvoiceAction } from "@/app/actions/invoices";
 import { can } from "@/lib/permissions";
@@ -70,7 +71,10 @@ export default async function InvoiceDetailPage({
 
   const currency = user.currency;
   const items = invoice.items ?? [];
-  const payments = await listPayments({ invoiceId: invoice.id });
+  const [payments, customFields] = await Promise.all([
+    listPayments({ invoiceId: invoice.id }),
+    customFieldsFor("invoice"),
+  ]);
   const canPay = can(user.permissions, "payments.write");
   const canManagePayments = can(user.permissions, "payments.manage");
 
@@ -246,6 +250,12 @@ export default async function InvoiceDetailPage({
                 <p className="mt-1.5 text-sm whitespace-pre-line text-slate-600">
                   {invoice.notes}
                 </p>
+              </div>
+            ) : null}
+
+            {customFields.length > 0 ? (
+              <div className="mt-6 border-t border-slate-100 pt-4">
+                <CustomFieldsList defs={customFields} values={invoice.custom} />
               </div>
             ) : null}
           </article>

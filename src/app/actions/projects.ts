@@ -7,8 +7,10 @@ import { logAudit } from "@/lib/repo";
 import {
   createProject,
   deleteProject,
+  listCustomFields,
   updateProject,
 } from "@/lib/repo";
+import { mergeCustomValues, readCustomValues } from "@/lib/custom-fields";
 import type { ProjectStatus } from "@/lib/types";
 import { toCents } from "@/lib/utils";
 
@@ -42,11 +44,23 @@ function readProjectForm(form: FormData) {
   };
 }
 
+async function readProjectCustom(form: FormData) {
+  const defs = await listCustomFields("project");
+  const { values, errors } = readCustomValues(defs, form);
+  return { values: mergeCustomValues(defs, values), errors };
+}
+
 export async function createProjectAction(form: FormData) {
   const user = await requirePermission("projects.write");
   const data = readProjectForm(form);
   if (!data.clientId) redirect("/projects/new?error=client");
-  const project = await createProject(user.id, data);
+  const custom = await readProjectCustom(form);
+  if (custom.errors.length > 0) {
+    redirect(
+      `/projects/new?error=custom&fields=${encodeURIComponent(custom.errors.join(","))}`,
+    );
+  }
+  const project = await createProject(user.id, { ...data, custom: custom.values });
   await logAudit({
     userId: user.id,
     userName: user.name,
@@ -63,7 +77,13 @@ export async function updateProjectAction(form: FormData) {
   const user = await requirePermission("projects.write");
   const projectId = String(form.get("id") ?? "");
   const data = readProjectForm(form);
-  await updateProject(user.id, projectId, data);
+  const custom = await readProjectCustom(form);
+  if (custom.errors.length > 0) {
+    redirect(
+      `/projects/${projectId}/edit?error=custom&fields=${encodeURIComponent(custom.errors.join(","))}`,
+    );
+  }
+  await updateProject(user.id, projectId, { ...data, custom: custom.values });
   await logAudit({
     userId: user.id,
     userName: user.name,

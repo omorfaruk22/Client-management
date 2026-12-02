@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { Client, ClientStatus } from "@/lib/types";
+import type { CustomFieldDef } from "@/lib/custom-fields";
+import { CustomFieldsForm } from "@/components/CustomFields";
 import { SubmitButton } from "@/components/forms";
 
 const STATUSES: { value: ClientStatus; label: string }[] = [
@@ -12,10 +14,12 @@ const STATUSES: { value: ClientStatus; label: string }[] = [
 export function ClientForm({
   action,
   client,
+  customFields = [],
   cancelHref = "/clients",
 }: {
   action: (formData: FormData) => Promise<void>;
   client?: Client | null;
+  customFields?: CustomFieldDef[];
   cancelHref?: string;
 }) {
   return (
@@ -150,6 +154,8 @@ export function ClientForm({
           placeholder="Prefers WhatsApp, invoices on the 1st, technical contact is the CTO…"
         />
       </section>
+
+      <CustomFieldsForm defs={customFields} values={client?.custom} />
 
       <div className="flex items-center justify-end gap-2">
         <Link href={cancelHref} className="btn-secondary">
