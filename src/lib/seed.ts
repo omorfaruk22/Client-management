@@ -11,7 +11,19 @@ import {
   findUserByEmail,
   listClients,
   listDeals,
+  listInvoices,
   listLeads,
+  listProducts,
+  listQuotations,
+  listExpenses,
+  listTickets,
+  createProduct,
+  createQuotation,
+  createExpense,
+  createTicket,
+  createContact,
+  recordPayment,
+  updateRole,
   allRoleDocs,
   allUserDocs,
   reassignUserRole,
@@ -67,6 +79,19 @@ export async function ensureSystemRoles(): Promise<RoleMap> {
       map[role.key] = { id: created.id, name: created.name };
     } else {
       map[role.key] = { id: canonical.id, name: canonical.name };
+      // Built-in roles are owned by the application: keep them in sync when the
+      // permission catalogue grows, so nobody silently loses access to a module.
+      const same =
+        canonical.permissions.length === role.permissions.length &&
+        role.permissions.every((permission) =>
+          canonical.permissions.includes(permission),
+        );
+      if (!same || canonical.description !== role.description) {
+        await updateRole(canonical.id, {
+          permissions: role.permissions,
+          description: role.description,
+        });
+      }
     }
 
     // Collapse legacy duplicates created before ids were deterministic.
@@ -145,6 +170,7 @@ export async function ensureDemoData() {
     }
     await ensureTeam(roles);
     await ensurePipeline();
+    await ensureOperations();
     return false;
   }
 
@@ -488,6 +514,7 @@ export async function ensureDemoData() {
 
   await ensureTeam(roles);
   await ensurePipeline();
+  await ensureOperations();
 
   return true;
 }
@@ -604,4 +631,179 @@ export async function ensurePipeline() {
   }
 
   return true;
+}
+
+/** Seeds catalogue, quotations, expenses, contacts, tickets and payments once. */
+export async function ensureOperations() {
+  const [products, quotations, expenses, tickets, clients, invoices] = await Promise.all([
+    listProducts(),
+    listQuotations(),
+    listExpenses(),
+    listTickets(),
+    listClients(DEMO_USER_ID),
+    listInvoices(DEMO_USER_ID),
+  ]);
+
+  const demo = await findUserByEmail(DEMO_EMAIL);
+  const sales = await findUserByEmail("sales@clientdesk.app");
+  const finance = await findUserByEmail("finance@clientdesk.app");
+  const pm = await findUserByEmail("pm@clientdesk.app");
+  const agent = await findUserByEmail("agent@clientdesk.app");
+  const actor = demo?.id ?? DEMO_USER_ID;
+
+  if (products.length === 0) {
+    const catalogue = [
+      { name: "Brand identity package", sku: "SRV-BRAND", unit: "package", unitPriceCents: cents(180000), taxRate: 5, description: "Logo, palette, typography and a 20-page brand guide." },
+      { name: "Website design & build", sku: "SRV-WEB", unit: "project", unitPriceCents: cents(320000), taxRate: 5, description: "Up to 8 pages, CMS-backed, responsive." },
+      { name: "Mobile app sprint", sku: "SRV-APP", unit: "sprint", unitPriceCents: cents(450000), taxRate: 5, description: "Two-week product sprint with a demo at the end." },
+      { name: "Monthly retainer — design", sku: "RET-DESIGN", unit: "month", unitPriceCents: cents(60000), taxRate: 5, description: "40 hours of design work each month." },
+      { name: "SEO & analytics setup", sku: "SRV-SEO", unit: "project", unitPriceCents: cents(45000), taxRate: 5, description: "Technical audit, tracking plan, 3-month roadmap." },
+    ];
+    for (const item of catalogue) {
+      await createProduct(actor, item);
+    }
+  }
+
+  if (clients.length > 0 && quotations.length === 0) {
+    const clientA = clients[0];
+    const clientB = clients[1] ?? clients[0];
+    const clientC = clients[2] ?? clients[0];
+    await createQuotation(actor, {
+      clientId: clientA.id,
+      title: "Website redesign — phase 1",
+      status: "accepted",
+      taxRate: 5,
+      validUntil: day(14),
+      notes: "Includes two rounds of revisions and a handover session.",
+      items: [
+        { description: "Website design & build", quantity: 1, unitPriceCents: cents(320000) },
+        { description: "SEO & analytics setup", quantity: 1, unitPriceCents: cents(45000) },
+      ],
+    });
+    await createQuotation(actor, {
+      clientId: clientB.id,
+      title: "Brand identity refresh",
+      status: "sent",
+      taxRate: 5,
+      validUntil: day(10),
+      items: [
+        { description: "Brand identity package", quantity: 1, unitPriceCents: cents(180000) },
+        { description: "Extra stationery design", quantity: 2, unitPriceCents: cents(15000) },
+      ],
+    });
+    await createQuotation(actor, {
+      clientId: clientC.id,
+      title: "Mobile app discovery",
+      status: "draft",
+      taxRate: 5,
+      validUntil: day(20),
+      notes: "Draft — waiting for the client's feature list.",
+      items: [{ description: "Mobile app sprint", quantity: 1, unitPriceCents: cents(450000) }],
+    });
+  }
+
+  if (expenses.length === 0) {
+    const seeds = [
+      { category: "Software", vendor: "Figma", description: "Team seats — annual plan", amountCents: cents(48000), status: "approved" as const, days: -5 },
+      { category: "Travel", vendor: "Pathao", description: "Client visit — Chattogram", amountCents: cents(3200), status: "approved" as const, days: -3 },
+      { category: "Marketing", vendor: "Meta", description: "Lead generation campaign", amountCents: cents(25000), status: "pending" as const, days: -1 },
+      { category: "Equipment", vendor: "Star Tech", description: "Second monitor for design", amountCents: cents(18500), status: "pending" as const, days: -2 },
+      { category: "Software", vendor: "Vercel", description: "Pro plan subscription", amountCents: cents(2400), status: "approved" as const, days: -12 },
+    ];
+    for (const seed of seeds) {
+      const expense = await createExpense(actor, {
+        category: seed.category,
+        vendor: seed.vendor,
+        description: seed.description,
+        amountCents: seed.amountCents,
+        spentAt: day(seed.days),
+      });
+      if (seed.status === "approved") {
+        const { setExpenseStatus } = await import("./repo");
+        await setExpenseStatus(actor, expense.id, "approved");
+      }
+    }
+  }
+
+  if (clients.length > 0 && tickets.length === 0) {
+    const seeds = [
+      { subject: "Invoice PDF shows the wrong billing address", priority: "high" as const, status: "open" as const, channel: "email", assignee: pm?.id },
+      { subject: "Need two extra seats on the client portal", priority: "medium" as const, status: "in_progress" as const, channel: "portal", assignee: agent?.id },
+      { subject: "Website is slow on mobile", priority: "high" as const, status: "waiting" as const, channel: "phone", assignee: pm?.id },
+      { subject: "Update our logo on the dashboard", priority: "low" as const, status: "resolved" as const, channel: "portal", assignee: agent?.id },
+    ];
+    for (let index = 0; index < seeds.length; index += 1) {
+      const seed = seeds[index];
+      const client = clients[index % clients.length];
+      const ticket = await createTicket(actor, {
+        clientId: client.id,
+        subject: seed.subject,
+        description: "Reported by the client during a check-in call.",
+        priority: seed.priority,
+        channel: seed.channel,
+        assigneeId: seed.assignee ?? actor,
+      });
+      const { updateTicket } = await import("./repo");
+      await updateTicket(ticket.id, { status: seed.status });
+    }
+  }
+
+  if (clients.length > 0) {
+    const contacts = await Promise.all(clients.slice(0, 3).map((client) => listContactsFor(client.id)));
+    if (contacts.every((list) => list.length === 0)) {
+      const pairs = [
+        { client: clients[0], name: "Farhan Kabir", title: "Managing Director", email: "farhan@kabirtextiles.com", phone: "+880 1712 334455", primary: true },
+        { client: clients[1] ?? clients[0], name: "Mehjabin Chowdhury", title: "Head of Marketing", email: "hello@glowbeauty.bd", phone: "+880 1811 992233", primary: true },
+        { client: clients[1] ?? clients[0], name: "Tanvir Ahmed", title: "Finance lead", email: "tanvir@glowbeauty.bd", phone: null, primary: false },
+      ];
+      for (const pair of pairs) {
+        await createContact(actor, {
+          clientId: pair.client.id,
+          name: pair.name,
+          title: pair.title,
+          email: pair.email,
+          phone: pair.phone,
+          isPrimary: pair.primary,
+        });
+      }
+    }
+  }
+
+  const paid = await listPayments();
+  if (invoices.length > 0 && paid.length === 0) {
+    const sent = invoices.filter((invoice) => ["sent", "overdue"].includes(invoice.status));
+    const first = sent[0] ?? invoices[0];
+    if (first && finance) {
+      await recordPayment(finance.id, {
+        invoiceId: first.id,
+        amountCents: Math.round(first.totalCents * 0.4),
+        method: "bank",
+        reference: "BRAC-88213",
+        paidAt: day(-6),
+        notes: "40% advance received.",
+      });
+    }
+    const second = sent[1];
+    if (second) {
+      await recordPayment((finance ?? demo)!.id, {
+        invoiceId: second.id,
+        amountCents: second.totalCents,
+        method: "bkash",
+        reference: "BK-77120",
+        paidAt: day(-2),
+      });
+    }
+  }
+
+  return true;
+}
+
+async function listContactsFor(clientId: string) {
+  const { listContacts } = await import("./repo");
+  return listContacts(clientId);
+}
+
+async function listPayments() {
+  const { listPayments: inner } = await import("./repo");
+  return inner();
 }

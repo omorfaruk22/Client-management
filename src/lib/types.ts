@@ -138,6 +138,8 @@ export type InvoiceWithMeta = Invoice & {
   subtotalCents: number;
   taxCents: number;
   totalCents: number;
+  paidCents: number;
+  balanceCents: number;
   items?: InvoiceItem[];
 };
 
@@ -255,4 +257,143 @@ export type AuditLog = {
   recordId: string | null;
   message: string;
   createdAt: string;
+};
+
+/* ------------------------------------------------------------------ */
+/* Billing, finance, delivery and support                              */
+/* ------------------------------------------------------------------ */
+
+export type Product = {
+  id: string;
+  userId: string;
+  name: string;
+  sku: string | null;
+  description: string | null;
+  unit: string;
+  unitPriceCents: number;
+  taxRate: number;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PaymentKind = "payment" | "refund";
+
+export type Payment = {
+  id: string;
+  userId: string;
+  invoiceId: string;
+  clientId: string | null;
+  amountCents: number;
+  kind: PaymentKind;
+  method: string;
+  reference: string | null;
+  paidAt: string;
+  notes: string | null;
+  createdAt: string;
+};
+
+export type PaymentWithMeta = Payment & {
+  invoiceNumber: string;
+  clientName: string;
+};
+
+export type ExpenseStatus = "pending" | "approved" | "rejected";
+
+export type Expense = {
+  id: string;
+  userId: string;
+  category: string;
+  vendor: string | null;
+  description: string;
+  amountCents: number;
+  spentAt: string;
+  status: ExpenseStatus;
+  requestedBy: string;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type QuotationStatus =
+  | "draft"
+  | "sent"
+  | "accepted"
+  | "declined"
+  | "expired";
+
+export type QuotationItem = {
+  description: string;
+  quantity: number;
+  unitPriceCents: number;
+};
+
+export type Quotation = {
+  id: string;
+  userId: string;
+  clientId: string;
+  number: string;
+  title: string;
+  status: QuotationStatus;
+  issueDate: string;
+  validUntil: string | null;
+  taxRate: number;
+  notes: string | null;
+  items: QuotationItem[];
+  convertedInvoiceId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type QuotationWithMeta = Quotation & {
+  clientName: string;
+  clientCompany: string | null;
+  subtotalCents: number;
+  taxCents: number;
+  totalCents: number;
+};
+
+export type Contact = {
+  id: string;
+  userId: string;
+  clientId: string;
+  name: string;
+  title: string | null;
+  email: string | null;
+  phone: string | null;
+  isPrimary: boolean;
+  notes: string | null;
+  createdAt: string;
+};
+
+export type TicketStatus =
+  | "open"
+  | "in_progress"
+  | "waiting"
+  | "resolved"
+  | "closed";
+
+export type Ticket = {
+  id: string;
+  userId: string;
+  clientId: string;
+  subject: string;
+  description: string | null;
+  priority: Priority;
+  status: TicketStatus;
+  channel: string;
+  assigneeId: string | null;
+  slaDueAt: string | null;
+  firstResponseAt: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TicketWithMeta = Ticket & {
+  clientName: string;
+  assigneeName: string | null;
+  slaBreached: boolean;
 };

@@ -17,7 +17,9 @@ import { ConfirmForm } from "@/components/forms";
 import { PrintButton } from "@/components/PrintButton";
 import { Badge, PageHeader } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
-import { getInvoice } from "@/lib/repo";
+import { getInvoice, listPayments } from "@/lib/repo";
+import { recordPaymentAction, deletePaymentAction } from "@/app/actions/billing";
+import { can } from "@/lib/permissions";
 import {
   formatDate,
   formatMoney,
@@ -65,6 +67,9 @@ export default async function InvoiceDetailPage({
 
   const currency = user.currency;
   const items = invoice.items ?? [];
+  const payments = await listPayments({ invoiceId: invoice.id });
+  const canPay = can(user.permissions, "payments.write");
+  const canManagePayments = can(user.permissions, "payments.manage");
 
   return (
     <div>
@@ -187,9 +192,27 @@ export default async function InvoiceDetailPage({
                     {formatMoney(invoice.totalCents, currency)}
                   </dd>
                 </div>
-                {invoice.status === "paid" ? (
+                {invoice.paidCents > 0 ? (
+                  <div className="flex justify-between text-emerald-700">
+                    <dt>Received</dt>
+                    <dd className="tabular-nums">
+                      −{formatMoney(invoice.paidCents, currency)}
+                    </dd>
+                  </div>
+                ) : null}
+                <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold text-slate-900">
+                  <dt>Balance due</dt>
+                  <dd className="tabular-nums">
+                    {formatMoney(invoice.balanceCents, currency)}
+                  </dd>
+                </div>
+                {invoice.balanceCents === 0 && invoice.totalCents > 0 ? (
                   <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
-                    Paid{invoice.paidAt ? ` on ${formatDate(invoice.paidAt)}` : ""}
+                    Settled{invoice.paidAt ? ` on ${formatDate(invoice.paidAt)}` : ""}
+                  </p>
+                ) : invoice.paidCents > 0 ? (
+                  <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
+                    Partially paid — {formatMoney(invoice.balanceCents, currency)} still due
                   </p>
                 ) : null}
               </dl>
@@ -285,6 +308,104 @@ export default async function InvoiceDetailPage({
           </section>
         </aside>
       </div>
+
+      <section className="card mt-4 p-5 print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Payments</h2>
+            <p className="text-xs text-slate-500">
+              {payments.length === 0
+                ? "No money recorded against this invoice yet."
+                : `${formatMoney(invoice.paidCents, currency)} received of ${formatMoney(invoice.totalCents, currency)}`}
+            </p>
+          </div>
+          <Link href="/payments" className="text-xs font-semibold text-brand-600 hover:text-brand-700">
+            All payments
+          </Link>
+        </div>
+
+        {payments.length > 0 ? (
+          <ul className="mt-3 divide-y divide-slate-100">
+            {payments.map((payment) => (
+              <li key={payment.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
+                <span className="text-slate-600">{formatDate(payment.paidAt)}</span>
+                <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium capitalize text-slate-600">
+                  {payment.method}
+                </span>
+                {payment.reference ? (
+                  <span className="text-xs text-slate-400">{payment.reference}</span>
+                ) : null}
+                <span
+                  className={`ml-auto font-semibold tabular-nums ${
+                    payment.kind === "refund" ? "text-rose-600" : "text-emerald-600"
+                  }`}
+                >
+                  {payment.kind === "refund" ? "−" : "+"}
+                  {formatMoney(payment.amountCents, currency)}
+                </span>
+                {canManagePayments ? (
+                  <form action={deletePaymentAction}>
+                    <input type="hidden" name="id" value={payment.id} />
+                    <input type="hidden" name="invoiceId" value={invoice.id} />
+                    <button type="submit" className="rounded p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-500" aria-label="Remove payment">
+                      ×
+                    </button>
+                  </form>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {canPay ? (
+          <form action={recordPaymentAction} className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 sm:grid-cols-2 lg:grid-cols-6">
+            <input type="hidden" name="invoiceId" value={invoice.id} />
+            <div className="lg:col-span-1">
+              <label className="label" htmlFor="amount">Amount</label>
+              <input
+                id="amount"
+                name="amount"
+                type="number"
+                min="0"
+                step="0.01"
+                required
+                defaultValue={(invoice.balanceCents / 100 || invoice.totalCents / 100).toFixed(2)}
+                className="input"
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor="kind">Type</label>
+              <select id="kind" name="kind" className="input" defaultValue="payment">
+                <option value="payment">Payment</option>
+                <option value="refund">Refund</option>
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="method">Method</label>
+              <select id="method" name="method" className="input" defaultValue="bank">
+                <option value="bank">Bank transfer</option>
+                <option value="cash">Cash</option>
+                <option value="bkash">bKash</option>
+                <option value="card">Card</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="reference">Reference</label>
+              <input id="reference" name="reference" className="input" placeholder="Txn ID" />
+            </div>
+            <div>
+              <label className="label" htmlFor="paidAt">Date</label>
+              <input id="paidAt" name="paidAt" type="date" className="input" />
+            </div>
+            <div className="flex items-end">
+              <button type="submit" className="btn-primary w-full justify-center">
+                Record
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </section>
     </div>
   );
 }

@@ -39,6 +39,13 @@ reachable, `sqlite` otherwise) plus the last connection error, if any.
 | **Team**     | Add teammates, assign roles, activate/deactivate accounts, last sign-in |
 | **Leads**    | Funnel with status tabs, owner, source, follow-up dates, one-click conversion to client + deal (idempotent) |
 | **Deals**    | Kanban pipeline, weighted forecast, win rate, stage moves, closed-deal history |
+| **Quotations**| Proposals with line items, validity, status flow and one-click conversion to an invoice |
+| **Payments** | Partial payments, refunds, method/reference, per-invoice balance, auto-settled invoices |
+| **Expenses** | Claims with categories, approval workflow (pending → approved/rejected), spend reporting |
+| **Support** | Tickets with SLA clocks (4h/24h/72h), priority, assignee, breach detection |
+| **Products** | Price catalogue used by quotations so nobody invents numbers |
+| **Reports** | Six-month invoiced/collected/spend chart, expense split, totals, CSV exports |
+| **Search** | One box across clients, leads, deals, quotations, invoices, projects and tickets |
 | **Audit log**| Append-only record of creates, updates, deletes, status/stage moves, sign-ins and role changes |
 | **Dashboard**| KPIs, 6-month revenue chart, tasks due, unpaid invoices, activity feed, at-risk projects |
 | **Clients**  | Directory with search + status tabs, contact details, tags, profile notes, internal notes |
@@ -60,6 +67,13 @@ records what happened so the dashboard always tells a story.
 /invoices             Invoice list     /invoices/new  /invoices/[id]  /invoices/[id]/edit
 /leads                Lead funnel      /leads/new     /leads/[id]
 /deals                Deal pipeline    /deals/new     /deals/[id]/edit
+/quotations           Proposal list    /quotations/new /quotations/[id]
+/payments             Receipts & refunds
+/expenses             Claims + approvals
+/support              Ticket queue     /support/new   /support/[id]
+/products             Price catalogue
+/reports              Analytics + CSV exports
+/search               Global search
 /team                 Team & roles
 /roles                Permission matrix (custom roles)
 /audit-logs           Audit trail
@@ -217,12 +231,29 @@ honest status of what is live in this build.
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Auth, session security, roles, permissions, team management, leads, deal pipeline, audit log | **Shipped** |
-| 2 | Clients 360° profile (contacts, files, timeline), quotes/proposals with PDF, products catalogue | Next |
-| 3 | Payments (partial/refund) & credit notes, expenses with approvals, recurring invoices | Planned |
-| 4 | Support tickets + SLA, knowledge base, communications log, calendar | Planned |
-| 5 | Workflow automation, email campaigns, webhooks/integrations, notifications | Planned (needs Redis/BullMQ worker) |
-| 6 | Reports & exports (CSV/Excel/PDF), global search indexes, import with column mapping | Planned |
-| 7 | NestJS API service, Docker/CI, Playwright & Jest suites | Planned |
+| 2 | Client 360°: contacts, notes, projects, invoices, tickets per client; products catalogue | **Shipped** |
+| 3 | Quotations with print/PDF view + convert to invoice; partial payments, refunds, invoice balances; expenses with approvals | **Shipped** |
+| 4 | Support tickets with SLA tracking (KB and communications log still open) | **Shipped (core)** |
+| 5 | Workflow automation, email campaigns, webhooks, real-time notifications | Planned (needs a queue/worker) |
+| 6 | Reports, CSV exports, global search (import with column mapping still open) | **Shipped (core)** |
+| 7 | NestJS API service, Docker/CI, Playwright & Jest suites, Atlas backup drill | Planned |
 
 Money is stored in integer minor units everywhere; financial mutations are single-document
 transactions so partial states cannot be persisted.
+
+---
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [`docs/PROJECT_ARCHITECTURE.md`](docs/PROJECT_ARCHITECTURE.md) | Layers, data flow, rules the code follows |
+| [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md) | Every collection, key fields and the money invariants |
+| [`docs/AUTHENTICATION.md`](docs/AUTHENTICATION.md) | Sessions, hashing, what is not implemented yet |
+| [`docs/RBAC_DOCUMENTATION.md`](docs/RBAC_DOCUMENTATION.md) | Permission catalogue, built-in roles, enforcement points |
+| [`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md) | HTTP endpoints, CSV exports, server-action inventory |
+| [`docs/DEPLOYMENT_GUIDE.md`](docs/DEPLOYMENT_GUIDE.md) | Vercel + Atlas deployment and health verification |
+| [`docs/ENVIRONMENT_SETUP.md`](docs/ENVIRONMENT_SETUP.md) | Environment variables and local setup |
+| [`docs/BACKUP_AND_RESTORE.md`](docs/BACKUP_AND_RESTORE.md) | mongodump/mongorestore and a restore drill |
+| [`docs/TESTING_GUIDE.md`](docs/TESTING_GUIDE.md) | Gates that run today, and what is not yet automated |
+| [`docs/INTEGRATION_GUIDE.md`](docs/INTEGRATION_GUIDE.md) | Seams for email, uploads, gateways, automations |

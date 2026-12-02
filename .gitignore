@@ -12,3 +12,5 @@ next-env.d.ts
 .DS_Store
 .vercel
 data/*.db*
+
+tsconfig.tsbuildinfo

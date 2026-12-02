@@ -3,6 +3,20 @@ import { getStore, KINDS } from "./store";
 import type {
   Activity,
   AuditLog,
+  Contact,
+  Expense,
+  ExpenseStatus,
+  InvoiceWithMeta,
+  Payment,
+  PaymentWithMeta,
+  Product,
+  Quotation,
+  QuotationItem,
+  QuotationStatus,
+  QuotationWithMeta,
+  Ticket,
+  TicketStatus,
+  TicketWithMeta,
   Deal,
   DealStage,
   DealWithMeta,
@@ -18,7 +32,6 @@ import type {
   Invoice,
   InvoiceItem,
   InvoiceStatus,
-  InvoiceWithMeta,
   Note,
   Project,
   ProjectStatus,
@@ -680,6 +693,8 @@ function withTotals(
     projectName: null,
     status: effectiveStatus(invoice),
     ...totals,
+    paidCents: invoice.status === "paid" ? totals.totalCents : 0,
+    balanceCents: invoice.status === "paid" ? 0 : totals.totalCents,
     items,
   };
 }
@@ -689,10 +704,11 @@ export async function listInvoices(
   opts: { status?: string; clientId?: string; projectId?: string; search?: string } = {},
 ): Promise<InvoiceWithMeta[]> {
   const store = await getStore();
-  const [invoices, clients, projects] = await Promise.all([
+  const [invoices, clients, projects, netPaid] = await Promise.all([
     store.all<Invoice & { items?: InvoiceItem[] }>(KINDS.invoices),
     store.all<Client>(KINDS.clients),
     store.all<Project>(KINDS.projects),
+    paymentNetByInvoice(),
   ]);
   const search = (opts.search ?? "").trim().toLowerCase();
 
@@ -700,8 +716,12 @@ export async function listInvoices(
     .map((invoice) => {
       const client = clients.find((c) => c.id === invoice.clientId);
       const project = projects.find((p) => p.id === invoice.projectId);
+      const meta = withTotals(invoice);
+      const paid = netPaid.get(invoice.id) ?? 0;
       return {
-        ...withTotals(invoice),
+        ...meta,
+        paidCents: Math.max(0, paid),
+        balanceCents: Math.max(0, meta.totalCents - paid),
         clientName: client?.name ?? "Unknown client",
         clientCompany: client?.company ?? null,
         projectName: project?.name ?? null,
@@ -734,8 +754,12 @@ export async function getInvoice(
       ? store.get<Project>(KINDS.projects, invoice.projectId)
       : Promise.resolve(null),
   ]);
+  const meta = withTotals(invoice);
+  const paid = (await paymentNetByInvoice()).get(invoice.id) ?? 0;
   return {
-    ...withTotals(invoice),
+    ...meta,
+    paidCents: Math.max(0, paid),
+    balanceCents: Math.max(0, meta.totalCents - paid),
     clientName: client?.name ?? "Unknown client",
     clientCompany: client?.company ?? null,
     projectName: project?.name ?? null,
@@ -918,12 +942,13 @@ export async function deleteNote(userId: string, noteId: string) {
 
 export async function getDashboard(userId: string) {
   const store = await getStore();
-  const [clients, projects, tasks, invoiceDocs, activity] = await Promise.all([
+  const [clients, projects, tasks, invoiceDocs, activity, netPaid] = await Promise.all([
     store.all<Client>(KINDS.clients),
     store.all<Project>(KINDS.projects),
     store.all<Task>(KINDS.tasks),
     store.all<Invoice & { items?: InvoiceItem[] }>(KINDS.invoices),
     listActivity(userId, 8),
+    paymentNetByInvoice(),
   ]);
 
   const invoices = invoiceDocs.map((i) => {
@@ -941,12 +966,21 @@ export async function getDashboard(userId: string) {
     overdueTasks: tasks.filter(
       (t) => t.status !== "done" && t.dueDate && t.dueDate < today(),
     ).length,
-    paidCents: invoices
-      .filter((i) => i.status === "paid")
-      .reduce((sum, i) => sum + i.totalCents, 0),
+    paidCents: invoices.reduce(
+      (sum, invoice) => sum + Math.max(0, netPaid.get(invoice.id) ?? 0),
+      0,
+    ),
     outstandingCents: invoices
-      .filter((i) => ["sent", "overdue"].includes(i.status))
-      .reduce((sum, i) => sum + i.totalCents, 0),
+      .filter((i) => ["sent", "overdue", "paid"].includes(i.status))
+      .reduce(
+        (sum, invoice) =>
+          sum +
+          Math.max(
+            0,
+            invoice.totalCents - Math.max(0, netPaid.get(invoice.id) ?? 0),
+          ),
+        0,
+      ),
     draftCount: invoices.filter((i) => i.status === "draft").length,
   };
 
@@ -1541,4 +1575,789 @@ export async function listAuditLogs(opts: { module?: string; search?: string } =
     )
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, 300);
+}
+
+/* ------------------------------------------------------------------ */
+/* Products & services catalogue                                       */
+/* ------------------------------------------------------------------ */
+
+export async function listProducts(opts: { activeOnly?: boolean } = {}) {
+  const store = await getStore();
+  const products = await store.all<Product>(KINDS.products);
+  return products
+    .filter((product) => (opts.activeOnly ? product.active : true))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function createProduct(
+  actorId: string,
+  data: Partial<Product> & { name: string },
+) {
+  const store = await getStore();
+  const timestamp = now();
+  const product: Product = {
+    id: id(),
+    userId: actorId,
+    name: data.name,
+    sku: data.sku ?? null,
+    description: data.description ?? null,
+    unit: data.unit ?? "unit",
+    unitPriceCents: data.unitPriceCents ?? 0,
+    taxRate: data.taxRate ?? 0,
+    active: data.active ?? true,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  await store.put(KINDS.products, product);
+  return product;
+}
+
+export async function updateProduct(productId: string, patch: Partial<Product>) {
+  const store = await getStore();
+  const product = await store.get<Product>(KINDS.products, productId);
+  if (!product) return null;
+  const updated: Product = { ...product, ...patch, id: product.id, updatedAt: now() };
+  await store.put(KINDS.products, updated);
+  return updated;
+}
+
+export async function deleteProduct(productId: string) {
+  const store = await getStore();
+  await store.remove(KINDS.products, productId);
+}
+
+/* ------------------------------------------------------------------ */
+/* Payments (partial payments + refunds)                               */
+/* ------------------------------------------------------------------ */
+
+/** Net amount received per invoice, refunds subtracted. */
+export async function paymentNetByInvoice(): Promise<Map<string, number>> {
+  const store = await getStore();
+  const payments = await store.all<Payment>(KINDS.payments);
+  const map = new Map<string, number>();
+  for (const payment of payments) {
+    const signed = payment.kind === "refund" ? -payment.amountCents : payment.amountCents;
+    map.set(payment.invoiceId, (map.get(payment.invoiceId) ?? 0) + signed);
+  }
+  return map;
+}
+
+export async function listPayments(
+  opts: { invoiceId?: string; clientId?: string } = {},
+): Promise<PaymentWithMeta[]> {
+  const store = await getStore();
+  const [payments, invoices, clients] = await Promise.all([
+    store.all<Payment>(KINDS.payments),
+    store.all<Invoice>(KINDS.invoices),
+    store.all<Client>(KINDS.clients),
+  ]);
+  return payments
+    .filter((payment) => (opts.invoiceId ? payment.invoiceId === opts.invoiceId : true))
+    .filter((payment) => (opts.clientId ? payment.clientId === opts.clientId : true))
+    .map((payment) => {
+      const invoice = invoices.find((item) => item.id === payment.invoiceId);
+      const client = clients.find((item) => item.id === payment.clientId);
+      return {
+        ...payment,
+        invoiceNumber: invoice?.number ?? "—",
+        clientName: client?.name ?? "—",
+      };
+    })
+    .sort((a, b) => b.paidAt.localeCompare(a.paidAt));
+}
+
+async function syncInvoicePaymentState(invoiceId: string) {
+  const store = await getStore();
+  const invoice = await store.get<Invoice & { items?: InvoiceItem[] }>(
+    KINDS.invoices,
+    invoiceId,
+  );
+  if (!invoice) return null;
+  const { totalCents } = invoiceTotals(invoice.items ?? [], invoice.taxRate);
+  const net = (await paymentNetByInvoice()).get(invoiceId) ?? 0;
+  const settled = totalCents > 0 && net >= totalCents;
+  const updated: Invoice & { items?: InvoiceItem[] } = {
+    ...invoice,
+    status: settled ? "paid" : invoice.status === "paid" ? "sent" : invoice.status,
+    paidAt: settled ? invoice.paidAt ?? now() : null,
+    updatedAt: now(),
+  };
+  await store.put(KINDS.invoices, updated);
+  return { invoice: updated, totalCents, paidCents: net, balanceCents: Math.max(0, totalCents - net) };
+}
+
+export async function recordPayment(
+  actorId: string,
+  data: {
+    invoiceId: string;
+    amountCents: number;
+    kind?: "payment" | "refund";
+    method?: string;
+    reference?: string | null;
+    paidAt?: string | null;
+    notes?: string | null;
+  },
+) {
+  const store = await getStore();
+  const invoice = await store.get<Invoice>(KINDS.invoices, data.invoiceId);
+  if (!invoice || data.amountCents <= 0) return null;
+
+  const payment: Payment = {
+    id: id(),
+    userId: actorId,
+    invoiceId: invoice.id,
+    clientId: invoice.clientId,
+    amountCents: Math.round(data.amountCents),
+    kind: data.kind === "refund" ? "refund" : "payment",
+    method: data.method ?? "bank",
+    reference: data.reference ?? null,
+    paidAt: data.paidAt ?? now(),
+    notes: data.notes ?? null,
+    createdAt: now(),
+  };
+  await store.put(KINDS.payments, payment);
+  const state = await syncInvoicePaymentState(invoice.id);
+  await logActivity({
+    userId: actorId,
+    entityType: "invoice",
+    entityId: invoice.id,
+    action: payment.kind === "refund" ? "refunded" : "paid",
+    message: `${payment.kind === "refund" ? "Refunded" : "Payment received"} ${(
+      payment.amountCents / 100
+    ).toFixed(2)} on invoice ${invoice.number}`,
+  });
+  return { payment, state };
+}
+
+export async function deletePayment(paymentId: string) {
+  const store = await getStore();
+  const payment = await store.get<Payment>(KINDS.payments, paymentId);
+  if (!payment) return false;
+  await store.remove(KINDS.payments, paymentId);
+  await syncInvoicePaymentState(payment.invoiceId);
+  return true;
+}
+
+/* ------------------------------------------------------------------ */
+/* Quotations / proposals                                              */
+/* ------------------------------------------------------------------ */
+
+export function quotationTotals(items: QuotationItem[], taxRate: number) {
+  const subtotalCents = items.reduce(
+    (sum, item) => sum + Math.round(item.quantity * item.unitPriceCents),
+    0,
+  );
+  const taxCents = Math.round((subtotalCents * (taxRate ?? 0)) / 100);
+  return { subtotalCents, taxCents, totalCents: subtotalCents + taxCents };
+}
+
+export async function listQuotations(
+  opts: { status?: string; clientId?: string; search?: string } = {},
+): Promise<QuotationWithMeta[]> {
+  const store = await getStore();
+  const [quotations, clients] = await Promise.all([
+    store.all<Quotation>(KINDS.quotations),
+    store.all<Client>(KINDS.clients),
+  ]);
+  const search = (opts.search ?? "").trim().toLowerCase();
+  return quotations
+    .filter((quote) => (opts.status ? quote.status === opts.status : true))
+    .filter((quote) => (opts.clientId ? quote.clientId === opts.clientId : true))
+    .map((quote) => {
+      const client = clients.find((item) => item.id === quote.clientId);
+      return {
+        ...quote,
+        clientName: client?.name ?? "Unknown client",
+        clientCompany: client?.company ?? null,
+        ...quotationTotals(quote.items ?? [], quote.taxRate),
+      };
+    })
+    .filter((quote) =>
+      search
+        ? `${quote.number} ${quote.title} ${quote.clientName}`.toLowerCase().includes(search)
+        : true,
+    )
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function getQuotation(quotationId: string) {
+  const store = await getStore();
+  const quote = await store.get<Quotation>(KINDS.quotations, quotationId);
+  if (!quote) return null;
+  const clients = await store.all<Client>(KINDS.clients);
+  const client = clients.find((item) => item.id === quote.clientId);
+  return {
+    ...quote,
+    items: quote.items ?? [],
+    clientName: client?.name ?? "Unknown client",
+    clientCompany: client?.company ?? null,
+    ...quotationTotals(quote.items ?? [], quote.taxRate),
+  } as QuotationWithMeta;
+}
+
+export async function nextQuotationNumber() {
+  const store = await getStore();
+  const year = new Date().getUTCFullYear();
+  const seq = await store.nextSeq(`quotation-${year}`);
+  return `QTN-${year}-${String(seq).padStart(4, "0")}`;
+}
+
+export async function createQuotation(
+  actorId: string,
+  data: {
+    clientId: string;
+    title: string;
+    items: QuotationItem[];
+    taxRate?: number;
+    validUntil?: string | null;
+    notes?: string | null;
+    status?: QuotationStatus;
+  },
+) {
+  const store = await getStore();
+  const timestamp = now();
+  const quote: Quotation = {
+    id: id(),
+    userId: actorId,
+    clientId: data.clientId,
+    number: await nextQuotationNumber(),
+    title: data.title,
+    status: data.status ?? "draft",
+    issueDate: timestamp.slice(0, 10),
+    validUntil: data.validUntil ?? null,
+    taxRate: data.taxRate ?? 0,
+    notes: data.notes ?? null,
+    items: data.items.filter((item) => item.description.trim().length > 0),
+    convertedInvoiceId: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  await store.put(KINDS.quotations, quote);
+  await logActivity({
+    userId: actorId,
+    entityType: "quotation",
+    entityId: quote.id,
+    action: "created",
+    message: `Created quotation ${quote.number}`,
+  });
+  return quote;
+}
+
+export async function setQuotationStatus(
+  quotationId: string,
+  status: QuotationStatus,
+) {
+  const store = await getStore();
+  const quote = await store.get<Quotation>(KINDS.quotations, quotationId);
+  if (!quote) return null;
+  const updated: Quotation = { ...quote, status, updatedAt: now() };
+  await store.put(KINDS.quotations, updated);
+  return updated;
+}
+
+export async function deleteQuotation(quotationId: string) {
+  const store = await getStore();
+  await store.remove(KINDS.quotations, quotationId);
+}
+
+/** Turns an accepted quotation into a draft invoice, once. */
+export async function convertQuotationToInvoice(
+  actorId: string,
+  quotationId: string,
+) {
+  const quote = await getQuotation(quotationId);
+  if (!quote) return null;
+  if (quote.convertedInvoiceId) {
+    const store = await getStore();
+    const existing = await store.get<Invoice>(KINDS.invoices, quote.convertedInvoiceId);
+    return { invoice: existing, alreadyConverted: true as const };
+  }
+
+  const year = new Date().getUTCFullYear();
+  const store = await getStore();
+  const seq = await store.nextSeq(`invoice-${year}`);
+  const number = `INV-${year}-${String(seq).padStart(4, "0")}`;
+  const today = now().slice(0, 10);
+  const due = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+
+  const invoice = await createInvoice(actorId, {
+    clientId: quote.clientId,
+    projectId: null,
+    number,
+    issueDate: today,
+    dueDate: due,
+    taxRate: quote.taxRate,
+    notes: `From quotation ${quote.number}${quote.notes ? ` — ${quote.notes}` : ""}`,
+    status: "draft",
+    items: quote.items.map((item) => ({
+      description: item.description,
+      quantity: item.quantity,
+      unitPriceCents: item.unitPriceCents,
+    })),
+  });
+
+  await setQuotationStatus(quotationId, "accepted");
+  // Preserve the conversion marker on the stored quotation.
+  const stored = await store.get<Quotation>(KINDS.quotations, quotationId);
+  if (stored) {
+    await store.put(KINDS.quotations, {
+      ...stored,
+      convertedInvoiceId: invoice.id,
+      updatedAt: now(),
+    });
+  }
+  return { invoice, alreadyConverted: false as const };
+}
+
+/* ------------------------------------------------------------------ */
+/* Expenses with an approval flow                                      */
+/* ------------------------------------------------------------------ */
+
+export async function listExpenses(
+  opts: { status?: string; category?: string } = {},
+): Promise<Expense[]> {
+  const store = await getStore();
+  const expenses = await store.all<Expense>(KINDS.expenses);
+  return expenses
+    .filter((expense) => (opts.status ? expense.status === opts.status : true))
+    .filter((expense) => (opts.category ? expense.category === opts.category : true))
+    .sort((a, b) => b.spentAt.localeCompare(a.spentAt));
+}
+
+export async function createExpense(
+  actorId: string,
+  data: {
+    category: string;
+    vendor?: string | null;
+    description: string;
+    amountCents: number;
+    spentAt?: string | null;
+    notes?: string | null;
+  },
+) {
+  const store = await getStore();
+  const timestamp = now();
+  const expense: Expense = {
+    id: id(),
+    userId: actorId,
+    category: data.category,
+    vendor: data.vendor ?? null,
+    description: data.description,
+    amountCents: Math.max(0, Math.round(data.amountCents)),
+    spentAt: data.spentAt ?? timestamp.slice(0, 10),
+    status: "pending",
+    requestedBy: actorId,
+    approvedBy: null,
+    approvedAt: null,
+    notes: data.notes ?? null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  await store.put(KINDS.expenses, expense);
+  return expense;
+}
+
+export async function setExpenseStatus(
+  actorId: string,
+  expenseId: string,
+  status: ExpenseStatus,
+) {
+  const store = await getStore();
+  const expense = await store.get<Expense>(KINDS.expenses, expenseId);
+  if (!expense) return null;
+  const updated: Expense = {
+    ...expense,
+    status,
+    approvedBy: status === "pending" ? null : actorId,
+    approvedAt: status === "pending" ? null : now(),
+    updatedAt: now(),
+  };
+  await store.put(KINDS.expenses, updated);
+  return updated;
+}
+
+export async function deleteExpense(expenseId: string) {
+  const store = await getStore();
+  await store.remove(KINDS.expenses, expenseId);
+}
+
+/* ------------------------------------------------------------------ */
+/* Client contacts                                                     */
+/* ------------------------------------------------------------------ */
+
+export async function listContacts(clientId: string) {
+  const store = await getStore();
+  const contacts = await store.all<Contact>(KINDS.contacts);
+  return contacts
+    .filter((contact) => contact.clientId === clientId)
+    .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.name.localeCompare(b.name));
+}
+
+export async function createContact(
+  actorId: string,
+  data: {
+    clientId: string;
+    name: string;
+    title?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    isPrimary?: boolean;
+    notes?: string | null;
+  },
+) {
+  const store = await getStore();
+  const contact: Contact = {
+    id: id(),
+    userId: actorId,
+    clientId: data.clientId,
+    name: data.name,
+    title: data.title ?? null,
+    email: data.email ?? null,
+    phone: data.phone ?? null,
+    isPrimary: data.isPrimary ?? false,
+    notes: data.notes ?? null,
+    createdAt: now(),
+  };
+  if (contact.isPrimary) {
+    const siblings = await listContacts(data.clientId);
+    for (const sibling of siblings.filter((item) => item.isPrimary)) {
+      await store.put(KINDS.contacts, { ...sibling, isPrimary: false });
+    }
+  }
+  await store.put(KINDS.contacts, contact);
+  return contact;
+}
+
+export async function deleteContact(contactId: string) {
+  const store = await getStore();
+  await store.remove(KINDS.contacts, contactId);
+}
+
+/* ------------------------------------------------------------------ */
+/* Support tickets with SLA tracking                                   */
+/* ------------------------------------------------------------------ */
+
+const SLA_HOURS: Record<string, number> = { high: 4, medium: 24, low: 72 };
+
+export function slaDueFrom(priority: string, from = new Date()) {
+  const hours = SLA_HOURS[priority] ?? 24;
+  return new Date(from.getTime() + hours * 3600000).toISOString();
+}
+
+export async function listTickets(
+  opts: { status?: string; priority?: string; clientId?: string; search?: string } = {},
+): Promise<TicketWithMeta[]> {
+  const store = await getStore();
+  const [tickets, clients, users] = await Promise.all([
+    store.all<Ticket>(KINDS.tickets),
+    store.all<Client>(KINDS.clients),
+    store.all<User>(KINDS.users),
+  ]);
+  const search = (opts.search ?? "").trim().toLowerCase();
+  const nowIso = now();
+  return tickets
+    .filter((ticket) => (opts.status ? ticket.status === opts.status : true))
+    .filter((ticket) => (opts.priority ? ticket.priority === opts.priority : true))
+    .filter((ticket) => (opts.clientId ? ticket.clientId === opts.clientId : true))
+    .map((ticket) => {
+      const client = clients.find((item) => item.id === ticket.clientId);
+      return {
+        ...ticket,
+        clientName: client?.name ?? "Unknown client",
+        assigneeName: users.find((user) => user.id === ticket.assigneeId)?.name ?? null,
+        slaBreached:
+          Boolean(ticket.slaDueAt) &&
+          ticket.slaDueAt! < nowIso &&
+          !["resolved", "closed"].includes(ticket.status),
+      };
+    })
+    .filter((ticket) =>
+      search
+        ? `${ticket.subject} ${ticket.clientName} ${ticket.description ?? ""}`
+            .toLowerCase()
+            .includes(search)
+        : true,
+    )
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function getTicket(ticketId: string) {
+  const tickets = await listTickets();
+  return tickets.find((ticket) => ticket.id === ticketId) ?? null;
+}
+
+export async function createTicket(
+  actorId: string,
+  data: {
+    clientId: string;
+    subject: string;
+    description?: string | null;
+    priority?: Priority;
+    channel?: string;
+    assigneeId?: string | null;
+  },
+) {
+  const store = await getStore();
+  const timestamp = now();
+  const priority = data.priority ?? "medium";
+  const ticket: Ticket = {
+    id: id(),
+    userId: actorId,
+    clientId: data.clientId,
+    subject: data.subject,
+    description: data.description ?? null,
+    priority,
+    status: "open",
+    channel: data.channel ?? "portal",
+    assigneeId: data.assigneeId ?? actorId,
+    slaDueAt: slaDueFrom(priority),
+    firstResponseAt: null,
+    resolvedAt: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  await store.put(KINDS.tickets, ticket);
+  await logActivity({
+    userId: actorId,
+    entityType: "ticket",
+    entityId: ticket.id,
+    action: "created",
+    message: `Opened ticket “${ticket.subject}”`,
+  });
+  return ticket;
+}
+
+export async function updateTicket(
+  ticketId: string,
+  patch: Partial<Pick<Ticket, "status" | "priority" | "assigneeId" | "description">>,
+) {
+  const store = await getStore();
+  const ticket = await store.get<Ticket>(KINDS.tickets, ticketId);
+  if (!ticket) return null;
+  const status = patch.status ?? ticket.status;
+  const updated: Ticket = {
+    ...ticket,
+    ...patch,
+    status,
+    firstResponseAt:
+      status !== "open" ? ticket.firstResponseAt ?? now() : ticket.firstResponseAt,
+    resolvedAt: ["resolved", "closed"].includes(status)
+      ? ticket.resolvedAt ?? now()
+      : null,
+    updatedAt: now(),
+  };
+  await store.put(KINDS.tickets, updated);
+  return updated;
+}
+
+export async function deleteTicket(ticketId: string) {
+  const store = await getStore();
+  await store.remove(KINDS.tickets, ticketId);
+}
+
+/* ------------------------------------------------------------------ */
+/* Reporting                                                           */
+/* ------------------------------------------------------------------ */
+
+export async function reportData() {
+  const store = await getStore();
+  const [invoices, expenses, payments, clients, deals, projects, tickets] =
+    await Promise.all([
+      store.all<Invoice & { items?: InvoiceItem[] }>(KINDS.invoices),
+      store.all<Expense>(KINDS.expenses),
+      store.all<Payment>(KINDS.payments),
+      store.all<Client>(KINDS.clients),
+      store.all<Deal>(KINDS.deals),
+      store.all<Project>(KINDS.projects),
+      store.all<Ticket>(KINDS.tickets),
+    ]);
+
+  const invoiceRows = invoices.map((invoice) => withTotals(invoice));
+  const netPaid = new Map<string, number>();
+  for (const payment of payments) {
+    const signed = payment.kind === "refund" ? -payment.amountCents : payment.amountCents;
+    netPaid.set(payment.invoiceId, (netPaid.get(payment.invoiceId) ?? 0) + signed);
+  }
+
+  const months = Array.from({ length: 6 }, (_, index) => {
+    const date = new Date();
+    date.setUTCDate(1);
+    date.setUTCMonth(date.getUTCMonth() - (5 - index));
+    return {
+      key: date.toISOString().slice(0, 7),
+      label: date.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }),
+      invoicedCents: 0,
+      collectedCents: 0,
+      expenseCents: 0,
+    };
+  });
+
+  for (const invoice of invoiceRows) {
+    const bucket = months.find((month) => month.key === invoice.issueDate.slice(0, 7));
+    if (bucket) {
+      bucket.invoicedCents += invoice.totalCents;
+      bucket.collectedCents += netPaid.get(invoice.id) ?? 0;
+    }
+  }
+  for (const expense of expenses.filter((item) => item.status === "approved")) {
+    const bucket = months.find((month) => month.key === expense.spentAt.slice(0, 7));
+    if (bucket) bucket.expenseCents += expense.amountCents;
+  }
+
+  const expenseByCategory = Object.entries(
+    expenses
+      .filter((expense) => expense.status !== "rejected")
+      .reduce<Record<string, number>>((acc, expense) => {
+        acc[expense.category] = (acc[expense.category] ?? 0) + expense.amountCents;
+        return acc;
+      }, {}),
+  ).sort((a, b) => b[1] - a[1]);
+
+  const totalInvoiced = invoiceRows.reduce((sum, invoice) => sum + invoice.totalCents, 0);
+  const totalCollected = Array.from(netPaid.values()).reduce((a, b) => a + b, 0);
+  const totalOutstanding = invoiceRows.reduce(
+    (sum, invoice) =>
+      sum + Math.max(0, invoice.totalCents - Math.max(0, netPaid.get(invoice.id) ?? 0)),
+    0,
+  );
+
+  return {
+    months,
+    expenseByCategory,
+    totals: {
+      invoicedCents: totalInvoiced,
+      collectedCents: totalCollected,
+      outstandingCents: totalOutstanding,
+      expenseCents: expenses
+        .filter((expense) => expense.status === "approved")
+        .reduce((sum, expense) => sum + expense.amountCents, 0),
+      pendingExpenseCents: expenses
+        .filter((expense) => expense.status === "pending")
+        .reduce((sum, expense) => sum + expense.amountCents, 0),
+      clientCount: clients.length,
+      openDealCents: deals
+        .filter((deal) => !["won", "lost"].includes(deal.stage))
+        .reduce((sum, deal) => sum + deal.valueCents, 0),
+      activeProjects: projects.filter((project) =>
+        ["planning", "in_progress", "review"].includes(project.status),
+      ).length,
+      openTickets: tickets.filter((ticket) =>
+        ["open", "in_progress", "waiting"].includes(ticket.status),
+      ).length,
+    },
+    invoiceRows,
+    clients,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Global search                                                       */
+/* ------------------------------------------------------------------ */
+
+export type SearchHit = {
+  id: string;
+  title: string;
+  subtitle: string;
+  href: string;
+  type: string;
+};
+
+export async function globalSearch(query: string): Promise<SearchHit[]> {
+  const term = query.trim().toLowerCase();
+  if (term.length < 2) return [];
+
+  const store = await getStore();
+  const [clients, leads, deals, invoices, projects, tickets, quotations] = await Promise.all([
+    store.all<Client>(KINDS.clients),
+    store.all<Lead>(KINDS.leads),
+    store.all<Deal>(KINDS.deals),
+    store.all<Invoice>(KINDS.invoices),
+    store.all<Project>(KINDS.projects),
+    store.all<Ticket>(KINDS.tickets),
+    store.all<Quotation>(KINDS.quotations),
+  ]);
+
+  const hits: SearchHit[] = [];
+  const matches = (value: unknown) =>
+    String(value ?? "").toLowerCase().includes(term);
+
+  for (const client of clients) {
+    if (matches(client.name) || matches(client.company) || matches(client.email)) {
+      hits.push({
+        id: client.id,
+        title: client.name,
+        subtitle: client.company ?? client.email ?? "Client",
+        href: `/clients/${client.id}`,
+        type: "Client",
+      });
+    }
+  }
+  for (const lead of leads) {
+    if (matches(lead.name) || matches(lead.company) || matches(lead.email)) {
+      hits.push({
+        id: lead.id,
+        title: lead.name,
+        subtitle: `${lead.company ?? lead.source} · ${lead.status}`,
+        href: `/leads/${lead.id}`,
+        type: "Lead",
+      });
+    }
+  }
+  for (const deal of deals) {
+    if (matches(deal.name)) {
+      hits.push({
+        id: deal.id,
+        title: deal.name,
+        subtitle: `Deal · ${deal.stage.replace("_", " ")}`,
+        href: `/deals/${deal.id}/edit`,
+        type: "Deal",
+      });
+    }
+  }
+  for (const invoice of invoices) {
+    if (matches(invoice.number)) {
+      hits.push({
+        id: invoice.id,
+        title: invoice.number,
+        subtitle: `Invoice · ${invoice.status}`,
+        href: `/invoices/${invoice.id}`,
+        type: "Invoice",
+      });
+    }
+  }
+  for (const project of projects) {
+    if (matches(project.name)) {
+      hits.push({
+        id: project.id,
+        title: project.name,
+        subtitle: `Project · ${project.status.replace("_", " ")}`,
+        href: `/projects/${project.id}`,
+        type: "Project",
+      });
+    }
+  }
+  for (const ticket of tickets) {
+    if (matches(ticket.subject)) {
+      hits.push({
+        id: ticket.id,
+        title: ticket.subject,
+        subtitle: `Ticket · ${ticket.status.replace("_", " ")}`,
+        href: `/support/${ticket.id}`,
+        type: "Ticket",
+      });
+    }
+  }
+  for (const quote of quotations) {
+    if (matches(quote.number) || matches(quote.title)) {
+      hits.push({
+        id: quote.id,
+        title: `${quote.number} — ${quote.title}`,
+        subtitle: `Quotation · ${quote.status}`,
+        href: `/quotations/${quote.id}`,
+        type: "Quotation",
+      });
+    }
+  }
+
+  return hits.slice(0, 40);
 }

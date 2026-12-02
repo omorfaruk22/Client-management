@@ -1,0 +1,35 @@
+# Database schema
+
+One MongoDB collection per document kind (`src/lib/store/types.ts → KINDS`).
+The domain `id` is stored as `_id` (string) and restored on read.
+
+| Collection | Purpose | Key fields |
+| --- | --- | --- |
+| `users` | Accounts | `name, email, passwordHash, roleId, department, status, lastLoginAt` |
+| `roles` | Permission sets | `key, name, permissions[]` (`module.action`, `*`), `isSystem` |
+| `clients` | Client companies | `name, company, email, phone, website, address, status, tags, notes` |
+| `contacts` | People at a client | `clientId, name, title, email, phone, isPrimary` |
+| `leads` | Pre-sales enquiries | `name, company, source, service, valueCents, priority, status, ownerId, followUpDate, convertedClientId, convertedDealId` |
+| `deals` | Opportunities | `name, clientId, leadId, valueCents, probability, stage, expectedCloseDate, ownerId, closedAt` |
+| `quotations` | Proposals | `number QTN-YYYY-NNNN, clientId, title, items[], taxRate, status, validUntil, convertedInvoiceId` |
+| `projects` | Delivery work | `clientId, name, status, budgetCents, startDate, dueDate` |
+| `tasks` | Work items | `title, projectId, clientId, status, priority, dueDate` |
+| `invoices` | Billing documents | `number INV-YYYY-NNNN, clientId, projectId, issueDate, dueDate, taxRate, status, items[], paidAt` |
+| `payments` | Receipts & refunds | `invoiceId, clientId, amountCents, kind (payment\|refund), method, reference, paidAt` |
+| `expenses` | Spending claims | `category, vendor, amountCents, spentAt, status (pending\|approved\|rejected), requestedBy, approvedBy` |
+| `tickets` | Support issues | `clientId, subject, priority, status, channel, assigneeId, slaDueAt, firstResponseAt, resolvedAt` |
+| `notes` | Internal notes | `clientId, body` |
+| `activity` | Human-readable feed | `entityType, entityId, action, message` |
+| `auditLogs` | Immutable audit trail | `userId, userName, module, action, recordId, message, createdAt` |
+| `products` | Price catalogue | `name, sku, unit, unitPriceCents, taxRate, active` |
+| `counters` | Number sequences | `_id: invoice-2026 \| quotation-2026`, `seq` |
+
+## Invariants
+
+- `invoice.totalCents = Σ quantity × unitPriceCents + tax(taxRate%)`.
+- `invoice.paidCents = Σ payments − Σ refunds` (computed, never stored on the invoice).
+- `invoice.balanceCents = max(0, totalCents − paidCents)`; the invoice flips to
+  `paid` exactly when the balance reaches zero, and back to `sent` if a refund re-opens it.
+- `quotation.status = accepted` is set automatically when it is converted to an invoice;
+  a quotation converts at most once (`convertedInvoiceId` guard).
+- `ticket.slaDueAt = createdAt + SLA(priority)`: high 4h, medium 24h, low 72h.

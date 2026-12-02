@@ -31,11 +31,15 @@ import {
 import { requirePermission } from "@/lib/auth";
 import {
   getClient,
+  listContacts,
   listInvoices,
   listNotes,
   listProjects,
   listTasks,
+  listTickets,
 } from "@/lib/repo";
+import { createContactAction, deleteContactAction } from "@/app/actions/support";
+import { can } from "@/lib/permissions";
 import {
   clientStatus,
   formatDate,
@@ -59,12 +63,15 @@ export default async function ClientDetailPage({
   const client = await getClient(user.id, id);
   if (!client) notFound();
 
-  const [projects, invoices, tasks, notes] = await Promise.all([
+  const [projects, invoices, tasks, notes, contacts, tickets] = await Promise.all([
     listProjects(user.id, { clientId: client.id }),
     listInvoices(user.id, { clientId: client.id }),
     listTasks(user.id, { clientId: client.id }),
     listNotes(user.id, client.id),
+    listContacts(client.id),
+    listTickets({ clientId: client.id }),
   ]);
+  const canEditContacts = can(user.permissions, "clients.write");
 
   const currency = user.currency;
   const invoiced = invoices
@@ -402,6 +409,106 @@ export default async function ClientDetailPage({
               />
               <SubmitButton className="btn-secondary shrink-0">Add</SubmitButton>
             </form>
+          </SectionCard>
+
+          <SectionCard
+            title="Contacts"
+            description="The people you actually talk to at this company"
+            action={
+              <span className="text-xs text-slate-400">{contacts.length}</span>
+            }
+          >
+            {contacts.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-slate-500">
+                No contacts yet — add the decision maker and the day-to-day person.
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {contacts.map((contact) => (
+                  <li key={contact.id} className="group flex items-start gap-3 px-5 py-3">
+                    <Avatar name={contact.name} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-1.5 text-sm font-medium text-slate-800">
+                        {contact.name}
+                        {contact.isPrimary ? (
+                          <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-brand-700 uppercase">
+                            Primary
+                          </span>
+                        ) : null}
+                      </p>
+                      <p className="truncate text-xs text-slate-500">
+                        {[contact.title, contact.email, contact.phone]
+                          .filter(Boolean)
+                          .join(" · ") || "No details"}
+                      </p>
+                    </div>
+                    {canEditContacts ? (
+                      <form action={deleteContactAction}>
+                        <input type="hidden" name="id" value={contact.id} />
+                        <input type="hidden" name="clientId" value={client.id} />
+                        <button
+                          type="submit"
+                          className="rounded p-1 text-slate-300 opacity-0 transition group-hover:opacity-100 hover:bg-rose-50 hover:text-rose-500"
+                          aria-label="Remove contact"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </form>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {canEditContacts ? (
+              <form action={createContactAction} className="grid gap-2 border-t border-slate-100 bg-slate-50/50 p-4 sm:grid-cols-2">
+                <input type="hidden" name="clientId" value={client.id} />
+                <input name="name" required placeholder="Full name" className="input" />
+                <input name="title" placeholder="Job title" className="input" />
+                <input name="email" type="email" placeholder="Email" className="input" />
+                <input name="phone" placeholder="Phone" className="input" />
+                <label className="flex items-center gap-2 text-xs text-slate-600 sm:col-span-2">
+                  <input type="checkbox" name="isPrimary" className="h-4 w-4 rounded border-slate-300" />
+                  This is the primary contact
+                </label>
+                <div className="sm:col-span-2">
+                  <SubmitButton className="btn-secondary">Add contact</SubmitButton>
+                </div>
+              </form>
+            ) : null}
+          </SectionCard>
+
+          <SectionCard
+            title="Support tickets"
+            description="Issues this client has raised"
+            action={
+              can(user.permissions, "support.read") ? (
+                <Link href={`/support?status=`} className="text-xs font-semibold text-brand-600 hover:text-brand-700">
+                  All tickets
+                </Link>
+              ) : null
+            }
+          >
+            {tickets.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-slate-500">No tickets — quiet client.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {tickets.slice(0, 5).map((ticket) => (
+                  <li key={ticket.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                    <div className="min-w-0">
+                      <Link href={`/support/${ticket.id}`} className="truncate text-sm font-medium text-slate-800 hover:text-brand-700">
+                        {ticket.subject}
+                      </Link>
+                      <p className="text-xs text-slate-500">
+                        {ticket.status.replace("_", " ")} · {ticket.priority} priority
+                        {ticket.slaBreached ? " · SLA breached" : ""}
+                      </p>
+                    </div>
+                    <span className="text-xs text-slate-400">{ticket.assigneeName ?? "Unassigned"}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </SectionCard>
         </div>
       </div>

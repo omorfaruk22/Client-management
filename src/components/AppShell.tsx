@@ -4,19 +4,27 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  BarChart3,
+  Banknote,
   CheckSquare,
+  FileSignature,
   FileText,
   FolderKanban,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
+  Package,
   Plus,
+  ScrollText,
+  Search,
   Settings,
   ShieldCheck,
   Sparkles,
   TrendingUp,
   UserCog,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
@@ -28,14 +36,21 @@ const NAV = [
   { href: "/clients", label: "Clients", icon: Users, permission: "clients.read" },
   { href: "/leads", label: "Leads", icon: TrendingUp, permission: "leads.read" },
   { href: "/deals", label: "Deals", icon: Sparkles, permission: "deals.read" },
+  { href: "/quotations", label: "Quotations", icon: FileSignature, permission: "quotations.read" },
   { href: "/projects", label: "Projects", icon: FolderKanban, permission: "projects.read" },
   { href: "/tasks", label: "Tasks", icon: CheckSquare, permission: "tasks.read" },
   { href: "/invoices", label: "Invoices", icon: FileText, permission: "invoices.read" },
+  { href: "/payments", label: "Payments", icon: Banknote, permission: "payments.read" },
+  { href: "/expenses", label: "Expenses", icon: Wallet, permission: "expenses.read" },
+  { href: "/support", label: "Support", icon: LifeBuoy, permission: "support.read" },
+  { href: "/products", label: "Products", icon: Package, permission: "products.read" },
 ];
 
 const ORG_NAV = [
+  { href: "/reports", label: "Reports", icon: BarChart3, permission: "reports.read" },
   { href: "/team", label: "Team", icon: UserCog, permission: "users.read" },
   { href: "/roles", label: "Roles", icon: ShieldCheck, permission: "roles.read" },
+  { href: "/audit-logs", label: "Audit log", icon: ScrollText, permission: "audit.read" },
 ];
 
 export function AppShell({
@@ -66,6 +81,17 @@ export function AppShell({
           <p className="text-[11px] text-slate-500">Client management</p>
         </div>
       </div>
+
+      <form action="/search" className="mb-2 px-3">
+        <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-2.5 py-1.5 text-sm text-slate-500 focus-within:border-brand-300 focus-within:bg-white">
+          <Search className="h-3.5 w-3.5" />
+          <input
+            name="q"
+            placeholder="Search everything…"
+            className="w-full bg-transparent text-[13px] text-slate-700 outline-none placeholder:text-slate-400"
+          />
+        </label>
+      </form>
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-3">
         <p className="px-3 pt-2 pb-1 text-[10px] font-semibold tracking-widest text-slate-400 uppercase">

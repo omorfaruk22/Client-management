@@ -55,7 +55,7 @@ export default async function RolesPage({
 
       <div className="grid gap-5 xl:grid-cols-2">
         {roles.map((role) => {
-          const locked = role.key === "super_admin";
+          const locked = role.isSystem;
           const editable = canWrite && !locked;
           return (
             <section key={role.id} className="card overflow-hidden">
@@ -111,7 +111,7 @@ export default async function RolesPage({
                 <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-5 py-3">
                   <span className="text-[11px] text-slate-400">
                     {locked
-                      ? "Super Admin always has full access."
+                      ? "Built-in role — managed by the app."
                       : role.permissions.includes("*")
                         ? permissionHint("*")
                         : `${role.permissions.length} permissions granted`}
