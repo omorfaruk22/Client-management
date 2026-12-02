@@ -202,7 +202,9 @@ export function emailTransportStatus() {
   return {
     provider: emailProvider(),
     gmailConfigured: Boolean(gmail),
-    gmailUser: gmail?.user ?? null,
+    // Reported even while the App Password is missing, so an operator can see
+    // that the account is set up and only the credential is outstanding.
+    gmailUser: gmail?.user ?? process.env.GMAIL_USER?.trim() ?? null,
     from: emailFromAddress(),
   };
 }

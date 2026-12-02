@@ -148,6 +148,15 @@ test("Resend is used over HTTPS and its HTTP errors are preserved", async () => 
   }
 });
 
+test("status still names the account while the App Password is missing", () => {
+  clearEnv();
+  process.env.GMAIL_USER = "omorfaruk22571@gmail.com";
+  const status = emailTransportStatus();
+  assert.equal(status.provider, null);
+  assert.equal(status.gmailConfigured, false);
+  assert.equal(status.gmailUser, "omorfaruk22571@gmail.com");
+});
+
 test("the public status probe never leaks the App Password", async () => {
   clearEnv();
   process.env.GMAIL_USER = "omorfaruk22571@gmail.com";
