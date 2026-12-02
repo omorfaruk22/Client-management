@@ -9,6 +9,26 @@ local SQLite fallback for development.
 
 ---
 
+## Live deployment
+
+| | |
+| --- | --- |
+| **App** | https://client-management-six-gamma.vercel.app |
+| **Sign in** | `demo@clientdesk.app` / `demo1234` |
+| **Health probe** | https://client-management-six-gamma.vercel.app/api/health |
+| **Vercel project** | `client-management` (team `omorfaruk22571-1586`) |
+| **Database** | MongoDB Atlas → database `client_management` |
+
+`/api/health` reports which storage driver is live (`mongodb` when Atlas is
+reachable, `sqlite` otherwise) plus the last connection error, if any.
+
+> The auto-generated production alias `client-management-omorfaruk22571-1586.vercel.app`
+> is behind **Vercel Deployment Protection** (you must be signed in to Vercel).
+> Use the short alias above for a public link, or turn protection off in
+> Project → Settings → Deployment Protection.
+
+---
+
 ## What's inside
 
 | Module       | What you can do                                                                 |
