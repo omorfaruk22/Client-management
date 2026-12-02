@@ -10,6 +10,7 @@ import {
   listTickets,
 } from "@/lib/repo";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const PERMISSION: Record<string, string> = {
@@ -37,9 +38,10 @@ function toCsv(rows: Array<Record<string, unknown>>) {
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ type: string }> },
 ) {
+  const format = new URL(request.url).searchParams.get("format") ?? "csv";
   const user = await getCurrentUser();
   if (!user) {
     return new Response("Unauthorized", { status: 401 });
@@ -166,11 +168,49 @@ export async function GET(
   }
 
   const stamp = new Date().toISOString().slice(0, 10);
+  if (format === "xlsx") {
+    const ExcelJS = (await import("exceljs")).default;
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = "ClientDesk";
+    const sheet = workbook.addWorksheet(type.slice(0, 28));
+    const headers = rows.length > 0 ? Object.keys(rows[0]) : ["no_data"];
+    sheet.columns = headers.map((header) => ({
+      header,
+      key: header,
+      width: Math.max(14, Math.min(28, header.length + 6)),
+    }));
+    for (const row of rows) {
+      sheet.addRow(
+        Object.fromEntries(
+          headers.map((header) => {
+            const raw = row[header];
+            const numeric = typeof raw === "string" && /^-?\d+(\.\d+)?$/.test(raw) && !/^0\d/.test(raw);
+            return [header, numeric ? Number(raw) : raw ?? ""];
+          }),
+        ),
+      );
+    }
+    sheet.getRow(1).font = { bold: true };
+    sheet.getRow(1).fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FFEFF3F2" },
+    };
+    sheet.views = [{ state: "frozen", ySplit: 1 }];
+    const buffer = await workbook.xlsx.writeBuffer();
+    return new Response(buffer as ArrayBuffer, {
+      headers: {
+        "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "content-disposition": `attachment; filename="${type}-${new Date().toISOString().slice(0, 10)}.xlsx"`,
+        "cache-control": "no-store",
+      },
+    });
+  }
+
   return new Response(toCsv(rows), {
     headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${type}-${stamp}.csv"`,
-      "Cache-Control": "no-store",
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="${type}-${new Date().toISOString().slice(0, 10)}.csv"`,
     },
   });
 }

@@ -22,6 +22,12 @@ The domain `id` is stored as `_id` (string) and restored on read.
 | `activity` | Human-readable feed | `entityType, entityId, action, message` |
 | `auditLogs` | Immutable audit trail | `userId, userName, module, action, recordId, message, createdAt` |
 | `products` | Price catalogue | `name, sku, unit, unitPriceCents, taxRate, active` |
+| `interactions` | Communications log | `clientId, type (call\|email\|meeting\|whatsapp\|note), subject, body, occurredAt, durationMinutes, ownerId` |
+| `kbArticles` | Knowledge base | `title, slug, category, body, published, views` |
+| `notifications` | In-app alerts | `userId, kind, title, body, href, readAt` |
+| `automationRules` | Automation | `name, trigger, conditionField/Operator/Value, actionType/ActionValue, enabled, runCount, lastRunAt` |
+| `automationRuns` | Automation history | `ruleId, ruleName, trigger, recordLabel, result` |
+| `attachments` | Documents | `entityType (client\|invoice\|expense\|ticket), entityId, entityLabel, name, mimeType, size, data (base64)` |
 | `counters` | Number sequences | `_id: invoice-2026 \| quotation-2026`, `seq` |
 
 ## Invariants

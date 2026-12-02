@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
+import { runAutomations } from "@/lib/repo";
 import {
   createContact,
   createTicket,
@@ -43,6 +44,14 @@ export async function createTicketAction(form: FormData) {
     action: "create",
     recordId: ticket.id,
     message: `Opened ticket “${ticket.subject}”`,
+  });
+  await runAutomations("ticket.created", {
+    recordId: ticket.id,
+    label: `Ticket “${ticket.subject}” · ${ticket.priority} priority`,
+    href: `/support/${ticket.id}`,
+    priority: ticket.priority,
+    status: ticket.status,
+    ownerId: ticket.assigneeId ?? user.id,
   });
   revalidate();
   redirect(`/support/${ticket.id}`);

@@ -15,6 +15,9 @@ The application is server-rendered; mutations are Next.js **server actions**
 | GET | `/api/export/leads` | `leads.read` | CSV of the lead funnel |
 | GET | `/api/export/deals` | `deals.read` | CSV of the pipeline |
 | GET | `/api/export/tickets` | `support.read` | CSV of tickets with SLA state |
+| GET | `/api/pdf/invoice/{id}` | `invoices.read` | Server-rendered A4 invoice PDF (`pdf-lib`, no external service) |
+| GET | `/api/pdf/quotation/{id}` | `quotations.read` | Server-rendered quotation PDF |
+| GET | `/api/files/{id}` | permission of the parent record | Streams an attachment stored in the database |
 | POST | `/api/import` | `clients.write` / `leads.write` | Bulk import from mapped CSV rows (form fields: `entity`, `rows` JSON). Redirects to `/import?created=…&skipped=…`; skips duplicates by email or name; max 500 rows |
 
 Responses: `401` without a session, `403` without the permission, `404` unknown type.

@@ -31,6 +31,10 @@ export const KINDS = {
   tickets: "tickets",
   interactions: "interactions",
   kbArticles: "kbArticles",
+  notifications: "notifications",
+  automationRules: "automationRules",
+  automationRuns: "automationRuns",
+  attachments: "attachments",
 } as const;
 
 export type Kind = (typeof KINDS)[keyof typeof KINDS];

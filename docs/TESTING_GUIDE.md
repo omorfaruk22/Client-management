@@ -9,6 +9,16 @@
   `/team`, `/roles`, `/audit-logs`, `/search?q=…`).
 - RBAC matrix check: mint a session for each seeded role and assert
   `200` vs `307 → /?denied=1`.
+- PDF: `GET /api/pdf/invoice/<id>` must start with `%PDF` and return
+  `content-type: application/pdf`.
+- Excel: `GET /api/export/invoices?format=xlsx` must start with `PK` (a real
+  workbook) and carry `...spreadsheetml.sheet`.
+- Attachments: upload through `/documents`, then `GET /api/files/<id>` returns the
+  bytes with the original MIME type; a role without the parent module's `*.read`
+  gets 403.
+- Automation: create a high-priority ticket — the seeded "Escalate high-priority
+  tickets" rule writes a notification and a row in the run log. A rule with an
+  amount condition below the invoice total must not fire.
 - Import check: `POST /api/import` with two rows where one is a duplicate →
   redirect reports `created=1&skipped=1`; a role without `clients.write` gets
   `error=permission`.

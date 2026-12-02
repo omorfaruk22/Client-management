@@ -12,8 +12,11 @@ import {
   deletePayment,
   deleteProduct,
   deleteQuotation,
+  getQuotation,
   logAudit,
+  notifyAdmins,
   recordPayment,
+  runAutomations,
   setExpenseStatus,
   setQuotationStatus,
 } from "@/lib/repo";
@@ -114,6 +117,14 @@ export async function recordPaymentAction(form: FormData) {
         ? `Refunded ${(amountCents / 100).toFixed(2)}`
         : `Recorded payment of ${(amountCents / 100).toFixed(2)}`,
   });
+  if (result && result.payment.kind !== "refund") {
+    await notifyAdmins({
+      kind: "payment",
+      title: `Payment received: ${(amountCents / 100).toFixed(2)} ${user.currency}`,
+      body: `Invoice ${result.state?.invoice?.number ?? invoiceId} — balance ${((result.state?.balanceCents ?? 0) / 100).toFixed(2)}`,
+      href: `/invoices/${invoiceId}`,
+    });
+  }
   revalidate();
   redirect(`/invoices/${invoiceId}`);
 }
@@ -183,6 +194,17 @@ export async function setQuotationStatusAction(form: FormData) {
     recordId: quotationId,
     message: `Quotation ${quote?.number ?? quotationId} marked ${status}`,
   });
+  if (quote && status === "accepted") {
+    const totals = await getQuotation(quote.id);
+    await runAutomations("quotation.accepted", {
+      recordId: quote.id,
+      label: `Quotation ${quote.number} accepted`,
+      href: `/quotations/${quote.id}`,
+      amountCents: totals?.totalCents ?? 0,
+      status,
+      ownerId: user.id,
+    });
+  }
   revalidate();
 }
 

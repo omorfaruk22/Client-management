@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
+import { runAutomations } from "@/lib/repo";
 import {
   convertLead,
   createLead,
@@ -50,6 +51,15 @@ export async function createLeadAction(form: FormData) {
     action: "create",
     recordId: lead.id,
     message: `Created lead “${lead.name}”`,
+  });
+  await runAutomations("lead.created", {
+    recordId: lead.id,
+    label: `Lead “${lead.name}” from ${lead.source}`,
+    href: `/leads/${lead.id}`,
+    amountCents: lead.valueCents,
+    priority: lead.priority,
+    status: lead.status,
+    ownerId: lead.ownerId,
   });
   revalidate();
   redirect(`/leads/${lead.id}`);

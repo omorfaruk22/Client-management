@@ -435,3 +435,79 @@ export type KbArticle = {
   createdAt: string;
   updatedAt: string;
 };
+
+/* ------------------------------------------------------------------ */
+/* Notifications, automation and documents                             */
+/* ------------------------------------------------------------------ */
+
+export type NotificationKind = "system" | "automation" | "sla" | "payment" | "task";
+
+export type Notification = {
+  id: string;
+  userId: string;
+  kind: NotificationKind;
+  title: string;
+  body: string | null;
+  href: string | null;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export const AUTOMATION_TRIGGERS = [
+  "invoice.created",
+  "invoice.overdue",
+  "ticket.created",
+  "lead.created",
+  "quotation.accepted",
+] as const;
+
+export type AutomationTrigger = (typeof AUTOMATION_TRIGGERS)[number];
+
+export type AutomationAction = "notify" | "set_priority" | "assign";
+
+export type AutomationRule = {
+  id: string;
+  userId: string;
+  name: string;
+  trigger: AutomationTrigger;
+  conditionField: "amount" | "priority" | "status" | "none";
+  conditionOperator: "gte" | "lte" | "eq" | "none";
+  conditionValue: string | null;
+  actionType: AutomationAction;
+  actionValue: string | null;
+  enabled: boolean;
+  runCount: number;
+  lastRunAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AutomationRun = {
+  id: string;
+  userId: string;
+  ruleId: string;
+  ruleName: string;
+  trigger: string;
+  recordLabel: string;
+  result: string;
+  createdAt: string;
+};
+
+export type AttachmentEntity = "client" | "invoice" | "expense" | "ticket";
+
+export type Attachment = {
+  id: string;
+  userId: string;
+  entityType: AttachmentEntity;
+  entityId: string;
+  entityLabel: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  /** base64 payload — documents live in the database, not on a local disk */
+  data: string;
+  uploadedBy: string;
+  createdAt: string;
+};
+
+export type AttachmentMeta = Omit<Attachment, "data">;

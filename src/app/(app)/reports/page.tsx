@@ -142,7 +142,17 @@ export default async function ReportsPage() {
               prefetch={false}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:border-brand-300 hover:text-brand-700"
             >
-              <Download className="h-3.5 w-3.5" /> {item.label}
+              <Download className="h-3.5 w-3.5" /> {item.label} · CSV
+            </Link>
+          ))}
+          {EXPORTS.map((item) => (
+            <Link
+              key={`${item.type}-xlsx`}
+              href={`/api/export/${item.type}?format=xlsx`}
+              prefetch={false}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/50 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:border-emerald-300"
+            >
+              <Download className="h-3.5 w-3.5" /> {item.label} · Excel
             </Link>
           ))}
         </div>

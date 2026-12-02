@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
-import { getInvoice, logAudit, nextInvoiceNumber } from "@/lib/repo";
+import { getInvoice, logAudit, nextInvoiceNumber, runAutomations } from "@/lib/repo";
 import {
   createInvoice,
   deleteInvoice,
@@ -68,6 +68,15 @@ export async function createInvoiceAction(form: FormData) {
     action: "create",
     recordId: invoice.id,
     message: `Created invoice ${invoice.number}`,
+  });
+  const totals = await getInvoice(user.id, invoice.id);
+  await runAutomations("invoice.created", {
+    recordId: invoice.id,
+    label: `Invoice ${invoice.number} · ${((totals?.totalCents ?? 0) / 100).toFixed(2)} ${user.currency}`,
+    href: `/invoices/${invoice.id}`,
+    amountCents: totals?.totalCents ?? 0,
+    status: invoice.status,
+    ownerId: user.id,
   });
   revalidate();
   redirect(`/invoices/${invoice.id}`);
@@ -171,6 +180,15 @@ export async function duplicateInvoiceAction(form: FormData) {
     action: "duplicate",
     recordId: invoice.id,
     message: `Repeated invoice ${source.number} as ${invoice.number}`,
+  });
+  const repeated = await getInvoice(user.id, invoice.id);
+  await runAutomations("invoice.created", {
+    recordId: invoice.id,
+    label: `Invoice ${invoice.number} (repeat of ${source.number})`,
+    href: `/invoices/${invoice.id}`,
+    amountCents: repeated?.totalCents ?? 0,
+    status: invoice.status,
+    ownerId: user.id,
   });
   revalidate();
   redirect(`/invoices/${invoice.id}`);

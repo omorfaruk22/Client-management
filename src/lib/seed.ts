@@ -23,8 +23,10 @@ import {
   createTicket,
   createContact,
   createArticle,
+  createAutomationRule,
   createInteraction,
   listArticles,
+  listAutomationRules,
   listInteractions,
   recordPayment,
   updateRole,
@@ -846,6 +848,29 @@ export async function ensureKnowledge() {
         durationMinutes: seed.minutes,
       });
     }
+  }
+
+  if ((await listAutomationRules()).length === 0) {
+    await createAutomationRule(actor.id, {
+      name: "Escalate high-priority tickets",
+      trigger: "ticket.created",
+      conditionField: "priority",
+      conditionOperator: "eq",
+      conditionValue: "high",
+      actionType: "notify",
+      actionValue: "admins",
+      enabled: true,
+    });
+    await createAutomationRule(actor.id, {
+      name: "Flag large invoices to the owner",
+      trigger: "invoice.created",
+      conditionField: "amount",
+      conditionOperator: "gte",
+      conditionValue: "50000",
+      actionType: "notify",
+      actionValue: "owner",
+      enabled: true,
+    });
   }
 
   if (articles.length === 0) {

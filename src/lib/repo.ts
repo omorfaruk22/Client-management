@@ -2,7 +2,14 @@ import { randomUUID } from "node:crypto";
 import { getStore, KINDS } from "./store";
 import type {
   Activity,
+  Attachment,
+  AttachmentEntity,
+  AttachmentMeta,
   AuditLog,
+  AutomationAction,
+  AutomationRule,
+  AutomationRun,
+  AutomationTrigger,
   Contact,
   Expense,
   Interaction,
@@ -11,6 +18,8 @@ import type {
   KbArticle,
   ExpenseStatus,
   InvoiceWithMeta,
+  Notification,
+  NotificationKind,
   Payment,
   PaymentWithMeta,
   Product,
@@ -2594,4 +2603,372 @@ export async function incrementArticleViews(articleId: string) {
 export async function deleteArticle(articleId: string) {
   const store = await getStore();
   await store.remove(KINDS.kbArticles, articleId);
+}
+
+/* ------------------------------------------------------------------ */
+/* Notifications                                                       */
+/* ------------------------------------------------------------------ */
+
+export async function createNotification(input: {
+  userId: string;
+  title: string;
+  body?: string | null;
+  href?: string | null;
+  kind?: NotificationKind;
+}): Promise<Notification> {
+  const store = await getStore();
+  const notification: Notification = {
+    id: id(),
+    userId: input.userId,
+    kind: input.kind ?? "system",
+    title: input.title,
+    body: input.body ?? null,
+    href: input.href ?? null,
+    readAt: null,
+    createdAt: now(),
+  };
+  await store.put(KINDS.notifications, notification);
+  return notification;
+}
+
+export async function listNotifications(
+  userId: string,
+  options: { unreadOnly?: boolean; limit?: number } = {},
+): Promise<Notification[]> {
+  const store = await getStore();
+  const rows = await store.all<Notification>(KINDS.notifications);
+  return rows
+    .filter((row) => row.userId === userId)
+    .filter((row) => (options.unreadOnly ? !row.readAt : true))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, options.limit ?? 50);
+}
+
+export async function unreadNotificationCount(userId: string) {
+  const store = await getStore();
+  const rows = await store.all<Notification>(KINDS.notifications);
+  return rows.filter((row) => row.userId === userId && !row.readAt).length;
+}
+
+export async function markNotificationRead(notificationId: string, userId: string) {
+  const store = await getStore();
+  const row = await store.get<Notification>(KINDS.notifications, notificationId);
+  if (!row || row.userId !== userId || row.readAt) return;
+  await store.put(KINDS.notifications, { ...row, readAt: now() });
+}
+
+export async function markAllNotificationsRead(userId: string) {
+  const store = await getStore();
+  const rows = await store.all<Notification>(KINDS.notifications);
+  const unread = rows.filter((row) => row.userId === userId && !row.readAt);
+  for (const row of unread) {
+    await store.put(KINDS.notifications, { ...row, readAt: now() });
+  }
+  return unread.length;
+}
+
+/** Everyone who can see the whole workspace (super admin + admin). */
+async function adminUserIds() {
+  const store = await getStore();
+  const users = await store.all<UserDoc>(KINDS.users);
+  const roles = await store.all<Role>(KINDS.roles);
+  const adminRoles = new Set(
+    roles.filter((role) => ["super_admin", "admin"].includes(role.key)).map((role) => role.id),
+  );
+  return users
+    .filter((user) => user.roleId && adminRoles.has(user.roleId) && user.status !== "inactive")
+    .map((user) => user.id);
+}
+
+export async function notifyAdmins(input: {
+  title: string;
+  body?: string | null;
+  href?: string | null;
+  kind?: NotificationKind;
+}) {
+  const ids = await adminUserIds();
+  for (const userId of ids) {
+    await createNotification({ ...input, userId });
+  }
+  return ids.length;
+}
+
+/* ------------------------------------------------------------------ */
+/* Automation                                                          */
+/* ------------------------------------------------------------------ */
+
+const TRIGGER_KIND: Record<AutomationTrigger, string> = {
+  "invoice.created": KINDS.invoices,
+  "invoice.overdue": KINDS.invoices,
+  "ticket.created": KINDS.tickets,
+  "lead.created": KINDS.leads,
+  "quotation.accepted": KINDS.quotations,
+};
+
+export async function listAutomationRules(): Promise<AutomationRule[]> {
+  const store = await getStore();
+  const rows = await store.all<AutomationRule>(KINDS.automationRules);
+  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function createAutomationRule(
+  userId: string,
+  input: {
+    name: string;
+    trigger: AutomationTrigger;
+    conditionField: AutomationRule["conditionField"];
+    conditionOperator: AutomationRule["conditionOperator"];
+    conditionValue: string | null;
+    actionType: AutomationAction;
+    actionValue: string | null;
+    enabled: boolean;
+  },
+): Promise<AutomationRule> {
+  const store = await getStore();
+  const rule: AutomationRule = {
+    id: id(),
+    userId,
+    ...input,
+    runCount: 0,
+    lastRunAt: null,
+    createdAt: now(),
+    updatedAt: now(),
+  };
+  await store.put(KINDS.automationRules, rule);
+  return rule;
+}
+
+export async function updateAutomationRule(
+  ruleId: string,
+  patch: Partial<Pick<AutomationRule, "enabled" | "name" | "actionValue" | "conditionValue">>,
+): Promise<AutomationRule | null> {
+  const store = await getStore();
+  const rule = await store.get<AutomationRule>(KINDS.automationRules, ruleId);
+  if (!rule) return null;
+  const next: AutomationRule = { ...rule, ...patch, updatedAt: now() };
+  await store.put(KINDS.automationRules, next);
+  return next;
+}
+
+export async function deleteAutomationRule(ruleId: string) {
+  const store = await getStore();
+  await store.remove(KINDS.automationRules, ruleId);
+}
+
+export async function listAutomationRuns(limit = 25): Promise<AutomationRun[]> {
+  const store = await getStore();
+  const rows = await store.all<AutomationRun>(KINDS.automationRuns);
+  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
+}
+
+export type AutomationContext = {
+  recordId: string;
+  label: string;
+  href?: string | null;
+  amountCents?: number | null;
+  priority?: string | null;
+  status?: string | null;
+  ownerId?: string | null;
+};
+
+function conditionMatches(rule: AutomationRule, context: AutomationContext) {
+  if (rule.conditionField === "none" || rule.conditionOperator === "none" || !rule.conditionValue) {
+    return true;
+  }
+  if (rule.conditionField === "amount") {
+    const limit = Number.parseFloat(rule.conditionValue);
+    if (!Number.isFinite(limit) || context.amountCents == null) return false;
+    const cents = Math.round(limit * 100);
+    return rule.conditionOperator === "gte" ? context.amountCents >= cents : context.amountCents <= cents;
+  }
+  const actual = String(
+    rule.conditionField === "priority" ? context.priority ?? "" : context.status ?? "",
+  ).toLowerCase();
+  const expected = rule.conditionValue.toLowerCase();
+  if (rule.conditionOperator === "eq") return actual === expected;
+  if (rule.conditionOperator === "gte") return actual >= expected;
+  return actual <= expected;
+}
+
+/**
+ * Runs every enabled rule for a trigger. Rules never touch money: the only
+ * actions are notifications, priority changes and assignments.
+ */
+export async function runAutomations(trigger: AutomationTrigger, context: AutomationContext) {
+  const rules = await listAutomationRules();
+  const matching = rules.filter((rule) => rule.enabled && rule.trigger === trigger);
+  if (matching.length === 0) return [];
+
+  const store = await getStore();
+  const kind = TRIGGER_KIND[trigger] as (typeof KINDS)[keyof typeof KINDS];
+  const applied: AutomationRun[] = [];
+
+  for (const rule of matching) {
+    if (!conditionMatches(rule, context)) continue;
+
+    let result = "matched";
+    if (rule.actionType === "notify") {
+      if (rule.actionValue === "owner" && context.ownerId) {
+        await createNotification({
+          userId: context.ownerId,
+          kind: "automation",
+          title: rule.name,
+          body: context.label,
+          href: context.href ?? null,
+        });
+        result = "notified owner";
+      } else {
+        const sent = await notifyAdmins({
+          kind: "automation",
+          title: rule.name,
+          body: context.label,
+          href: context.href ?? null,
+        });
+        result = `notified ${sent} admin(s)`;
+      }
+    } else if (rule.actionType === "set_priority") {
+      const record = await store.get<{ id: string } & Record<string, unknown>>(kind, context.recordId);
+      const value = (rule.actionValue ?? "").toLowerCase();
+      if (record && ["low", "medium", "high"].includes(value)) {
+        await store.put(kind, { ...record, priority: value } as never);
+        result = `priority set to ${value}`;
+      } else {
+        result = "skipped (invalid priority)";
+      }
+    } else if (rule.actionType === "assign") {
+      const record = await store.get<{ id: string } & Record<string, unknown>>(kind, context.recordId);
+      if (record && rule.actionValue) {
+        const field = kind === KINDS.tickets ? "assigneeId" : "ownerId";
+        await store.put(kind, { ...record, [field]: rule.actionValue } as never);
+        result = "assigned";
+      } else {
+        result = "skipped (no assignee)";
+      }
+    }
+
+    const run: AutomationRun = {
+      id: id(),
+      userId: rule.userId,
+      ruleId: rule.id,
+      ruleName: rule.name,
+      trigger,
+      recordLabel: context.label,
+      result,
+      createdAt: now(),
+    };
+    await store.put(KINDS.automationRuns, run);
+    await store.put(KINDS.automationRules, {
+      ...rule,
+      runCount: rule.runCount + 1,
+      lastRunAt: now(),
+    });
+    applied.push(run);
+  }
+
+  return applied;
+}
+
+/* ------------------------------------------------------------------ */
+/* Documents (attachments stored in the database)                      */
+/* ------------------------------------------------------------------ */
+
+const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
+
+export async function createAttachment(input: {
+  userId: string;
+  uploadedBy: string;
+  entityType: AttachmentEntity;
+  entityId: string;
+  entityLabel: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  data: string;
+}): Promise<AttachmentMeta> {
+  if (input.size > MAX_ATTACHMENT_BYTES) {
+    throw new Error("Attachment is larger than 4 MB");
+  }
+  const store = await getStore();
+  const attachment: Attachment = { id: id(), createdAt: now(), ...input };
+  await store.put(KINDS.attachments, attachment);
+  const { data: _data, ...meta } = attachment;
+  return meta;
+}
+
+export async function listAttachments(
+  options: { entityType?: AttachmentEntity; entityId?: string; limit?: number } = {},
+): Promise<AttachmentMeta[]> {
+  const store = await getStore();
+  const rows = await store.all<Attachment>(KINDS.attachments);
+  return rows
+    .filter((row) => (options.entityType ? row.entityType === options.entityType : true))
+    .filter((row) => (options.entityId ? row.entityId === options.entityId : true))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, options.limit ?? 100)
+    .map(({ data: _data, ...meta }) => meta);
+}
+
+export async function getAttachment(attachmentId: string): Promise<Attachment | null> {
+  const store = await getStore();
+  return store.get<Attachment>(KINDS.attachments, attachmentId);
+}
+
+export async function deleteAttachment(attachmentId: string) {
+  const store = await getStore();
+  await store.remove(KINDS.attachments, attachmentId);
+}
+
+export { MAX_ATTACHMENT_BYTES };
+
+/**
+ * One notification per overdue invoice per day, and the `invoice.overdue`
+ * automation rules run at the same moment. Called when the dashboard loads.
+ */
+export async function syncOverdueInvoices(userId: string) {
+  const store = await getStore();
+  const invoices = await store.all<Invoice & { items?: InvoiceItem[] }>(KINDS.invoices);
+  const payments = await store.all<Payment>(KINDS.payments);
+  const clients = await store.all<Client>(KINDS.clients);
+  const existing = await store.all<Notification>(KINDS.notifications);
+  const currentDay = today();
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+
+  const overdue = invoices.filter((invoice) => {
+    if (invoice.userId !== userId) return false;
+    if (invoice.dueDate >= currentDay) return false;
+    const net = payments
+      .filter((payment) => payment.invoiceId === invoice.id)
+      .reduce((sum, payment) => sum + (payment.kind === "refund" ? -payment.amountCents : payment.amountCents), 0);
+    const total = invoiceTotals(invoice.items ?? [], invoice.taxRate).totalCents;
+    return net < total;
+  });
+
+  let created = 0;
+  for (const invoice of overdue) {
+    const href = `/invoices/${invoice.id}`;
+    const alreadyNotified = existing.some(
+      (item) => item.userId === userId && item.href === href && item.kind !== "automation" && item.createdAt >= since,
+    );
+    if (alreadyNotified) continue;
+
+    const total = invoiceTotals(invoice.items ?? [], invoice.taxRate).totalCents;
+    const client = clients.find((item) => item.id === invoice.clientId);
+    await createNotification({
+      userId,
+      kind: "payment",
+      title: `Invoice ${invoice.number} is overdue`,
+      body: `${client?.name ?? "Client"} · due ${invoice.dueDate} · ${(total / 100).toFixed(2)}`,
+      href,
+    });
+    await runAutomations("invoice.overdue", {
+      recordId: invoice.id,
+      label: `Invoice ${invoice.number} overdue since ${invoice.dueDate}`,
+      href,
+      amountCents: total,
+      status: "overdue",
+      ownerId: userId,
+    });
+    created += 1;
+  }
+  return created;
 }

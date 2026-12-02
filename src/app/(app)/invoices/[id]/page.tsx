@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Copy,
+  FileDown,
   Mail,
   Pencil,
   Send,
@@ -89,6 +90,15 @@ export default async function InvoiceDetailPage({
         action={
           <>
             <PrintButton />
+            <a
+              href={`/api/pdf/invoice/${invoice.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-secondary"
+              title="Download a real PDF generated on the server"
+            >
+              <FileDown className="h-4 w-4" /> PDF
+            </a>
             {can(user.permissions, "invoices.write") ? (
               <form action={duplicateInvoiceAction}>
                 <input type="hidden" name="id" value={invoice.id} />

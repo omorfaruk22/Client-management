@@ -6,8 +6,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   BarChart3,
   Banknote,
+  Bell,
   BookOpen,
+  Bot,
   CalendarDays,
+  FolderOpen,
   MessagesSquare,
   CheckSquare,
   FileSignature,
@@ -50,6 +53,8 @@ const NAV = [
   { href: "/communications", label: "Communications", icon: MessagesSquare, permission: "communications.read" },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/knowledge", label: "Knowledge base", icon: BookOpen, permission: "kb.read" },
+  { href: "/documents", label: "Documents", icon: FolderOpen, permission: "documents.read" },
+  { href: "/automation", label: "Automation", icon: Bot, permission: "automation.read" },
 ];
 
 const ORG_NAV = [
@@ -61,9 +66,11 @@ const ORG_NAV = [
 
 export function AppShell({
   user,
+  notificationCount = 0,
   children,
 }: {
   user: UserWithRole;
+  notificationCount?: number;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -269,7 +276,34 @@ export function AppShell({
             <Menu className="h-5 w-5" />
           </button>
           <span className="text-sm font-semibold text-slate-900">ClientDesk</span>
+          <Link
+            href="/notifications"
+            className="relative ml-auto rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
+            aria-label="Notifications"
+          >
+            <Bell className="h-5 w-5" />
+            {notificationCount > 0 ? (
+              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white">
+                {notificationCount > 9 ? "9+" : notificationCount}
+              </span>
+            ) : null}
+          </Link>
         </header>
+
+        <div className="hidden justify-end px-8 pt-4 lg:flex">
+          <Link
+            href="/notifications"
+            className="relative inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm hover:border-brand-300 hover:text-brand-700"
+          >
+            <Bell className="h-4 w-4" />
+            Notifications
+            {notificationCount > 0 ? (
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white">
+                {notificationCount > 9 ? "9+" : notificationCount}
+              </span>
+            ) : null}
+          </Link>
+        </div>
 
         <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}

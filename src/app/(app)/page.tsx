@@ -15,7 +15,7 @@ import {
   Activity as ActivityIcon,
 } from "lucide-react";
 import { requireUser } from "@/lib/auth";
-import { getDashboard, listLeads, pipelineSummary } from "@/lib/repo";
+import { getDashboard, listLeads, pipelineSummary, syncOverdueInvoices } from "@/lib/repo";
 import {
   cn,
   formatCompactMoney,
@@ -56,6 +56,9 @@ export default async function DashboardPage({
   const params = await searchParams;
   const [{ stats, months, upcoming, attentionInvoices, projectsAtRisk, activity }, pipeline, leads] =
     await Promise.all([getDashboard(user.id), pipelineSummary(), listLeads()]);
+
+  // Raises the once-a-day "invoice overdue" notification and the automation hooks.
+  await syncOverdueInvoices(user.id);
 
   const openLeads = leads.filter(
     (lead) => !["converted", "lost"].includes(lead.status),

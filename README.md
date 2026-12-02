@@ -49,6 +49,10 @@ reachable, `sqlite` otherwise) plus the last connection error, if any.
 | **Calendar** | Follow-ups, project deadlines, invoice due dates and ticket SLAs, grouped by day |
 | **Knowledge base** | Internal articles with categories, drafts and view counts |
 | **Import** | CSV import for clients or leads with column mapping, duplicate skipping and an audit entry |
+| **Documents** | File attachments (up to 4 MB) attached to a client, invoice, expense or ticket, served through a permission-checked route |
+| **Automation** | If-this-then-that rules that notify, assign or re-prioritise when invoices, tickets, leads or quotations change |
+| **Notifications** | In-app notification centre fed by automation rules, payments and overdue invoices |
+| **PDF & Excel** | Server-generated invoice/quotation PDFs (pdf-lib) and real .xlsx exports (exceljs) alongside CSV |
 | **Search** | One box across clients, leads, deals, quotations, invoices, projects and tickets |
 | **Audit log**| Append-only record of creates, updates, deletes, status/stage moves, sign-ins and role changes |
 | **Dashboard**| KPIs, 6-month revenue chart, tasks due, unpaid invoices, activity feed, at-risk projects |
@@ -81,6 +85,9 @@ records what happened so the dashboard always tells a story.
 /calendar             Deadlines, follow-ups, SLAs
 /knowledge            Knowledge base     /knowledge/[slug]
 /import               CSV import with column mapping
+/documents            File attachments
+/automation           Automation rules + run log
+/notifications        In-app notifications
 /search               Global search
 /team                 Team & roles
 /roles                Permission matrix (custom roles)
@@ -242,7 +249,8 @@ honest status of what is live in this build.
 | 2 | Client 360°: contacts, notes, projects, invoices, tickets per client; products catalogue | **Shipped** |
 | 3 | Quotations with print/PDF view + convert to invoice; partial payments, refunds, invoice balances; expenses with approvals | **Shipped** |
 | 4 | Support tickets with SLA tracking, knowledge base, communications log, calendar | **Shipped** |
-| 5 | Workflow automation, email campaigns, webhooks, real-time notifications | Planned (needs a queue/worker) |
+| 5 | Automation rules (notify / assign / re-prioritise), in-app notifications, document attachments, PDF + Excel export | **Shipped (in-app, no queue needed)** |
+| 5b | Outbound email/SMS/WhatsApp, webhooks, campaigns, real-time sockets | Planned (needs SMTP + queue) |
 | 6 | Reports, CSV exports, global search, CSV import with column mapping | **Shipped** |
 | 7 | NestJS API service, Docker/CI, Playwright & Jest suites, Atlas backup drill | Planned |
 

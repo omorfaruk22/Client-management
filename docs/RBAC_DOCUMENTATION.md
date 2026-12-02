@@ -4,19 +4,23 @@ Permissions are strings: `<module>.<action>` where action ∈ `read | write | ma
 `*` grants everything; `<module>.*` grants a whole module.
 
 Modules: clients, leads, deals, quotations, projects, tasks, invoices, payments,
-expenses, support, products, reports, users, roles, audit, settings.
+expenses, support, products, communications, kb, documents, automation, reports,
+users, roles, audit, settings.
+
+Notifications are personal and need no permission: every signed-in user reads
+their own feed at `/notifications`.
 
 ## Built-in roles (app-managed, read-only in the UI)
 
 | Role | Access |
 | --- | --- |
 | Super Admin | `*` — everything, including roles and settings |
-| Admin | every operational module + reports, users, settings, audit read |
-| Sales Manager | clients, leads, deals, quotations, products read, payments read, support, reports, users read |
-| Sales Executive | clients, leads, deals, quotations, tasks, projects read, products read, support |
-| Finance Manager | invoices, payments, expenses (full), quotations read, clients/deals/projects read, reports, audit |
-| Project Manager | projects, tasks (full), clients/deals/quotations/support read, reports |
-| Employee | tasks, projects read, clients read, support read |
+| Admin | every operational module + documents, automation, reports, users, settings, audit read |
+| Sales Manager | clients, leads, deals, quotations, products read, payments read, support, communications, kb, documents, automation read, reports, users read |
+| Sales Executive | clients, leads, deals, quotations, tasks, projects read, products read, support, communications, kb, documents |
+| Finance Manager | invoices, payments, expenses (full), quotations read, clients/deals/projects read, documents, automation read, reports, audit |
+| Project Manager | projects, tasks (full), clients/deals/quotations/support read, communications, kb, documents, reports |
+| Employee | tasks, projects read, clients read, support read, kb read, communications read, documents read |
 
 Custom roles can be created with any combination of the matrix.
 
@@ -25,7 +29,9 @@ Custom roles can be created with any combination of the matrix.
 1. Page render: `requirePermission()` in every `page.tsx`.
 2. Mutation: `requirePermission()` inside every server action.
 3. Navigation: sidebar filters items by permission.
-4. API: `/api/export/[type]` checks the session and the matching `*.read` permission (403 otherwise).
+4. API: `/api/export/[type]`, `/api/pdf/*` and `/api/files/[id]` check the session and
+   the matching `*.read` permission (403 otherwise). An attachment inherits the
+   permission of the record it hangs off — invoice files need `invoices.read`.
 
 ## Changing access
 

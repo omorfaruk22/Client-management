@@ -6,6 +6,7 @@ import {
   deleteQuotationAction,
   setQuotationStatusAction,
 } from "@/app/actions/billing";
+import { FileDown } from "lucide-react";
 import { PrintButton } from "@/components/PrintButton";
 import { Badge, PageHeader } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
@@ -48,7 +49,16 @@ export default async function QuotationDetailPage({
           subtitle={`${quote.number} · ${quote.clientName}${quote.clientCompany ? ` (${quote.clientCompany})` : ""}`}
           action={
             <>
-              <PrintButton label="Print / PDF" />
+              <PrintButton label="Print" />
+              <a
+                href={`/api/pdf/quotation/${quote.id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-secondary"
+                title="Download a real PDF generated on the server"
+              >
+                <FileDown className="h-4 w-4" /> PDF
+              </a>
               {canWrite && !quote.convertedInvoiceId ? (
                 <form action={convertQuotationAction}>
                   <input type="hidden" name="id" value={quote.id} />
