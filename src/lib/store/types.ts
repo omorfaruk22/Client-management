@@ -41,6 +41,7 @@ export const KINDS = {
   passwordResets: "passwordResets",
   refreshTokens: "refreshTokens",
   campaigns: "campaigns",
+  timeEntries: "timeEntries",
   messages: "messages",
 } as const;
 

@@ -5,6 +5,7 @@ import {
   listCampaigns,
   listChannelMessages,
   listDeals,
+  listTimeEntries,
   listLeads,
   listProjects,
   listTasks,
@@ -41,6 +42,13 @@ export class WorkController {
   @Require("support.read")
   async tickets(@Query("status") status?: string) {
     return { data: await listTickets({ status }) };
+  }
+
+  @Get("time-entries")
+  @Require("time.read")
+  async timeEntries(@Query("projectId") projectId?: string) {
+    const rows = await listTimeEntries({ projectId: projectId || undefined, limit: 100 });
+    return { data: rows, count: rows.length };
   }
 
   @Get("automation/runs")

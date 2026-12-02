@@ -57,6 +57,7 @@ call JSON than scrape pages. Base path `/api/v1`, default port 3101.
 | GET | `/payments`, `/expenses`, `/products`, `/reports` | matching `*.read` |
 | GET | `/leads`, `/deals`, `/projects`, `/tasks`, `/tickets`, `/automation/runs` | matching `*.read` |
 | GET | `/campaigns`, `/messages?channel=` | `campaigns.read` |
+| GET | `/time-entries?projectId=` | `time.read` |
 
 Auth is the same HS256 session token; `@Require("invoices.read")` decorators are enforced
 by a global guard, so the 401/403 behaviour matches the web app exactly.

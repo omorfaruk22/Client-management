@@ -50,6 +50,8 @@ Accounts with 2FA must complete TOTP in the web app — `/auth/login` rejects th
 | GET | `/projects` | `projects.read` |
 | GET | `/tasks` | `tasks.read` |
 | GET | `/tickets?status=` | `support.read` |
+| GET | `/time-entries?projectId=` | `time.read` |
+| GET | `/campaigns`, `/messages?channel=` | `campaigns.read` |
 | GET | `/automation/runs` | `automation.read` |
 
 ## Scope

@@ -268,6 +268,7 @@ honest status of what is live in this build.
 | 10 | Refresh-token rotation with reuse detection, `/auth/login`, `/auth/refresh`, `/auth/logout`, active-session list + "sign out everywhere" | **Shipped (unit + live API smoke)** |
 | 11 | Campaigns across email/SMS/WhatsApp: queue-then-deliver, per-recipient delivery log, retry, `{{first_name}}` merge fields, hosted-channel status | **Shipped (queue verified; live delivery needs provider keys)** |
 | 12 | Live notifications over Server-Sent Events; Cloudinary attachment storage with database fallback | **Shipped (SSE verified live; Cloudinary path unit-tested, needs keys)** |
+| 13 | Time tracking: one running timer per person, manual entries, weekly totals per project, exact billable amounts in minor units | **Shipped (store round-trip + unit tests; E2E in CI)** |
 
 Money is stored in integer minor units everywhere; financial mutations are single-document
 transactions so partial states cannot be persisted.

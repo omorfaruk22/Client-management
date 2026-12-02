@@ -41,6 +41,8 @@ import type {
   QuotationWithMeta,
   Ticket,
   TicketStatus,
+  TimeEntry,
+  TimeEntryWithMeta,
   TicketWithMeta,
   Deal,
   DealStage,
@@ -3440,4 +3442,186 @@ export async function deleteCampaign(campaignId: string) {
     await store.remove(KINDS.messages, message.id);
   }
   await store.remove(KINDS.campaigns, campaignId);
+}
+
+/* ------------------------------------------------------------------ */
+/* Time tracking                                                       */
+/* ------------------------------------------------------------------ */
+
+export async function getRunningTimeEntry(ownerId: string): Promise<TimeEntry | null> {
+  const store = await getStore();
+  const rows = await store.all<TimeEntry>(KINDS.timeEntries);
+  return (
+    rows
+      .filter((row) => row.ownerId === ownerId && !row.endedAt)
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0] ?? null
+  );
+}
+
+export async function startTimeEntry(input: {
+  userId: string;
+  ownerId: string;
+  ownerName: string;
+  clientId?: string | null;
+  projectId?: string | null;
+  taskId?: string | null;
+  description: string;
+  billable?: boolean;
+  hourlyRateCents?: number;
+}): Promise<TimeEntry> {
+  const store = await getStore();
+  // One running timer per person: close whatever is already open.
+  const running = await getRunningTimeEntry(input.ownerId);
+  if (running) await stopTimeEntry(running.id, input.ownerId);
+
+  const stamp = now();
+  const entry: TimeEntry = {
+    id: id(),
+    userId: input.userId,
+    ownerId: input.ownerId,
+    ownerName: input.ownerName,
+    clientId: input.clientId ?? null,
+    projectId: input.projectId ?? null,
+    taskId: input.taskId ?? null,
+    description: input.description,
+    startedAt: stamp,
+    endedAt: null,
+    durationSeconds: 0,
+    billable: input.billable ?? true,
+    hourlyRateCents: Math.max(0, Math.floor(input.hourlyRateCents ?? 0)),
+    amountCents: 0,
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+  await store.put(KINDS.timeEntries, entry);
+  return entry;
+}
+
+/** Stops a running timer and freezes its duration and billable amount. */
+export async function stopTimeEntry(entryId: string, ownerId: string): Promise<TimeEntry | null> {
+  const store = await getStore();
+  const entry = await store.get<TimeEntry>(KINDS.timeEntries, entryId);
+  if (!entry || entry.ownerId !== ownerId || entry.endedAt) return null;
+
+  const endedAt = now();
+  const durationSeconds = Math.max(0, Math.floor((Date.parse(endedAt) - Date.parse(entry.startedAt)) / 1000));
+  const amountCents = entry.billable
+    ? Math.round((durationSeconds * entry.hourlyRateCents) / 3600)
+    : 0;
+  const next: TimeEntry = { ...entry, endedAt, durationSeconds, amountCents, updatedAt: endedAt };
+  await store.put(KINDS.timeEntries, next);
+  return next;
+}
+
+/** Manual entry (a finished block of work logged after the fact). */
+export async function createTimeEntry(input: {
+  userId: string;
+  ownerId: string;
+  ownerName: string;
+  clientId?: string | null;
+  projectId?: string | null;
+  taskId?: string | null;
+  description: string;
+  startedAt: string;
+  durationSeconds: number;
+  billable: boolean;
+  hourlyRateCents: number;
+}): Promise<TimeEntry> {
+  const store = await getStore();
+  const durationSeconds = Math.max(0, Math.floor(input.durationSeconds));
+  const endedAt = new Date(Date.parse(input.startedAt) + durationSeconds * 1000).toISOString();
+  const stamp = now();
+  const entry: TimeEntry = {
+    id: id(),
+    userId: input.userId,
+    ownerId: input.ownerId,
+    ownerName: input.ownerName,
+    clientId: input.clientId ?? null,
+    projectId: input.projectId ?? null,
+    taskId: input.taskId ?? null,
+    description: input.description,
+    startedAt: input.startedAt,
+    endedAt,
+    durationSeconds,
+    billable: input.billable,
+    hourlyRateCents: Math.max(0, Math.floor(input.hourlyRateCents)),
+    amountCents: input.billable
+      ? Math.round((durationSeconds * Math.max(0, Math.floor(input.hourlyRateCents))) / 3600)
+      : 0,
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+  await store.put(KINDS.timeEntries, entry);
+  return entry;
+}
+
+export async function deleteTimeEntry(entryId: string): Promise<void> {
+  const store = await getStore();
+  await store.remove(KINDS.timeEntries, entryId);
+}
+
+export async function getTimeEntry(entryId: string): Promise<TimeEntry | null> {
+  const store = await getStore();
+  return store.get<TimeEntry>(KINDS.timeEntries, entryId);
+}
+
+export async function listTimeEntries(
+  options: {
+    ownerId?: string;
+    projectId?: string;
+    clientId?: string;
+    from?: string;
+    to?: string;
+    limit?: number;
+  } = {},
+): Promise<TimeEntryWithMeta[]> {
+  const store = await getStore();
+  const [entries, projects, clients, tasks] = await Promise.all([
+    store.all<TimeEntry>(KINDS.timeEntries),
+    store.all<Project>(KINDS.projects),
+    store.all<Client>(KINDS.clients),
+    store.all<Task>(KINDS.tasks),
+  ]);
+
+  return entries
+    .filter((row) => (options.ownerId ? row.ownerId === options.ownerId : true))
+    .filter((row) => (options.projectId ? row.projectId === options.projectId : true))
+    .filter((row) => (options.clientId ? row.clientId === options.clientId : true))
+    .filter((row) => (options.from ? row.startedAt >= options.from : true))
+    .filter((row) => (options.to ? row.startedAt < options.to : true))
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+    .slice(0, options.limit ?? 200)
+    .map((row) => {
+      const project = projects.find((item) => item.id === row.projectId);
+      const client = clients.find((item) => item.id === (row.clientId ?? project?.clientId));
+      const task = tasks.find((item) => item.id === row.taskId);
+      return {
+        ...row,
+        projectName: project?.name ?? null,
+        clientName: client?.name ?? null,
+        taskTitle: task?.title ?? null,
+        running: !row.endedAt,
+      };
+    });
+}
+
+/** Seconds logged per project for a window — used by the time page and reports. */
+export async function projectTimeTotals(from: string, to: string) {
+  const entries = await listTimeEntries({ from, to, limit: 5000 });
+  const totals = new Map<string, { projectId: string; projectName: string; seconds: number; cents: number }>();
+  for (const entry of entries) {
+    const key = entry.projectId ?? "none";
+    const bucket =
+      totals.get(key) ??
+      {
+        projectId: key,
+        projectName: entry.projectName ?? "No project",
+        seconds: 0,
+        cents: 0,
+      };
+    bucket.seconds += entry.durationSeconds;
+    bucket.cents += entry.amountCents;
+    totals.set(key, bucket);
+  }
+  return [...totals.values()].sort((a, b) => b.seconds - a.seconds);
 }

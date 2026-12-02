@@ -4,7 +4,7 @@
 
 ```bash
 npm run typecheck   # tsc --noEmit
-npm test            # node:test via tsx — money, permissions, TOTP, automation, refresh, messaging, storage
+npm test            # node:test via tsx — money, permissions, TOTP, automation, refresh, messaging, storage, time
 npm run build       # production build
 ```
 
@@ -44,6 +44,9 @@ It now emits `module.action` and is asserted against the module × action matrix
   counts), `curl /api/v1/clients` (401 without a token), and a role without
   `invoices.read` must get 403.
 - Playwright: `cd e2e && npx playwright install --with-deps chromium && npm test`
+- Time tracking: `node --import tsx --test tests/time.test.ts` — elapsed seconds,
+  h/m labels, billable rounding in minor units, manual input validation, UTC week
+  boundaries, per-project totals (6 tests)
 - Storage: `node --import tsx --test tests/storage.test.ts` — driver selection,
   `CLOUDINARY_URL` parsing, signature vector, signed request shape (stubbed fetch),
   and the failure path (7 tests)

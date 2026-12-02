@@ -62,3 +62,13 @@ alongside the base64 `data`. Inline rows keep their bytes in `data`; Cloudinary 
 leave `data` empty and are served by redirecting `/api/files/<id>` (permission is still
 checked first). Deleting a Cloudinary-backed attachment also issues the remote destroy
 call, best-effort.
+
+## Time tracking
+
+| Collection | Purpose |
+| --- | --- |
+| `timeEntries` | One row per timed block: `ownerId`/`ownerName`, optional `clientId`, `projectId` and `taskId`, `description`, UTC `startedAt`/`endedAt`, `durationSeconds`, `billable`, `hourlyRateCents` and the frozen `amountCents`. |
+
+`endedAt === null` means the timer is still running; starting a second timer closes
+the first automatically. `amountCents = round(durationSeconds × hourlyRateCents / 3600)`
+so values stay integer minor units and are frozen when the timer stops.

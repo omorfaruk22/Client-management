@@ -641,3 +641,35 @@ export type Campaign = {
   updatedAt: string;
   sentAt: string | null;
 };
+
+/* ------------------------------------------------------------------ */
+/* Time tracking                                                       */
+/* ------------------------------------------------------------------ */
+
+export type TimeEntry = {
+  id: string;
+  userId: string;
+  /** the person who did the work (usually the same as userId) */
+  ownerId: string;
+  ownerName: string;
+  clientId: string | null;
+  projectId: string | null;
+  taskId: string | null;
+  description: string;
+  /** UTC timestamps; endedAt is null while the timer is running */
+  startedAt: string;
+  endedAt: string | null;
+  durationSeconds: number;
+  billable: boolean;
+  hourlyRateCents: number;
+  amountCents: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TimeEntryWithMeta = TimeEntry & {
+  projectName: string | null;
+  clientName: string | null;
+  taskTitle: string | null;
+  running: boolean;
+};
