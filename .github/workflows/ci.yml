@@ -44,18 +44,43 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: apps/api/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            apps/api/package-lock.json
+
+      # The API imports src/lib/*, so the app's dependencies (mongodb, better-sqlite3,
+      # jose, …) must be installed too or typechecking cannot resolve those modules.
+      - name: Install app dependencies
+        run: npm ci
+
       - name: Install API dependencies
         run: npm ci
         working-directory: apps/api
+
       - name: Typecheck API
         run: npm run typecheck
         working-directory: apps/api
+
+      - name: Smoke the API (health is public, business routes are not)
+        working-directory: apps/api
+        env:
+          AUTH_SECRET: ci-only-secret-not-used-in-production
+          API_PORT: "3101"
+        run: |
+          npx tsx --tsconfig ./tsconfig.json src/main.ts &
+          for attempt in $(seq 1 40); do
+            sleep 1
+            if curl -sf http://127.0.0.1:3101/api/v1/health -o /tmp/health.json; then break; fi
+          done
+          cat /tmp/health.json
+          grep -q '"ok":true' /tmp/health.json
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3101/api/v1/clients)" = "401"
+          pkill -f "apps/api/src/main.ts" || true
 
   e2e:
     name: Playwright end-to-end
@@ -63,8 +88,8 @@ jobs:
     timeout-minutes: 25
     needs: verify
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm

@@ -53,6 +53,6 @@ test("knowledge base listing opens an article", async ({ page }) => {
 test("integrations page exposes webhooks and the email outbox", async ({ page }) => {
   await page.goto("/integrations");
   await expect(page.getByRole("heading", { name: "Integrations" })).toBeVisible();
-  await expect(page.getByText("Delivery log")).toBeVisible();
-  await expect(page.getByText("Email outbox")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Delivery log" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Email outbox" })).toBeVisible();
 });
