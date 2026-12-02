@@ -34,13 +34,24 @@ export async function GET(request: Request) {
   const wantDeps = new URL(request.url).searchParams.get("deps") === "1";
   try {
     const store = await getStore();
-    const users = await store.all("users");
+    const [users, campaigns, messages] = await Promise.all([
+      store.all("users"),
+      store.all("campaigns"),
+      store.all("messages"),
+    ]);
     return NextResponse.json({
       ok: true,
       driver: store.driver,
       mongoConfigured: Boolean(process.env.MONGODB_URI),
       mongoError: (storeModule as { lastMongoError?: string | null }).lastMongoError ?? null,
       users: users.length,
+      campaigns: campaigns.length,
+      messages: messages.length,
+      channels: {
+        email: Boolean(process.env.RESEND_API_KEY),
+        sms: Boolean(process.env.SMS_GATEWAY_URL && process.env.SMS_GATEWAY_TOKEN),
+        whatsapp: Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
+      },
       ...(wantDeps ? { deps: await documentDeps() } : {}),
       time: new Date().toISOString(),
     });
