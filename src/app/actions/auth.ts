@@ -8,6 +8,7 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import { createUser, findUserByEmail } from "@/lib/repo";
+import { DEMO_EMAIL, ensureDemoData } from "@/lib/seed";
 
 export type AuthState = { error?: string } | null;
 
@@ -24,7 +25,15 @@ export async function loginAction(
     return { error: "Email and password are required." };
   }
 
-  const user = await findUserByEmail(email);
+  let user = await findUserByEmail(email);
+
+  // On serverless hosts each instance has its own ephemeral fallback store,
+  // so recreate the demo workspace if this instance has not seeded yet.
+  if (!user && email.trim().toLowerCase() === DEMO_EMAIL) {
+    await ensureDemoData();
+    user = await findUserByEmail(email);
+  }
+
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
     return { error: "Those credentials don't match our records." };
   }

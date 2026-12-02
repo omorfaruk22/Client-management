@@ -6,7 +6,7 @@ import { AlertCircle } from "lucide-react";
 import { loginAction, registerAction, type AuthState } from "@/app/actions/auth";
 import { SubmitButton } from "@/components/forms";
 
-export function LoginForm() {
+export function LoginForm({ dbWarning = false }: { dbWarning?: boolean }) {
   const [state, formAction] = useActionState<AuthState, FormData>(
     loginAction,
     null,
@@ -20,6 +20,15 @@ export function LoginForm() {
       <p className="mt-1.5 text-sm text-slate-500">
         Sign in to pick up where your studio left off.
       </p>
+
+      {dbWarning ? (
+        <p className="mt-5 rounded-xl bg-amber-50 px-3.5 py-3 text-xs leading-relaxed text-amber-800 ring-1 ring-amber-200 ring-inset">
+          <strong className="font-semibold">Database not connected.</strong>{" "}
+          MongoDB Atlas is unreachable, so this deployment is using temporary
+          storage. Allow Vercel in Atlas → Network Access (0.0.0.0/0), then
+          check <span className="font-mono">/api/health</span>.
+        </p>
+      ) : null}
 
       <form action={formAction} className="mt-7 space-y-4">
         {state?.error ? (
