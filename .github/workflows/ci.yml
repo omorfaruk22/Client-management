@@ -71,10 +71,17 @@ jobs:
         env:
           AUTH_SECRET: ci-only-secret-not-used-in-production
           API_PORT: "3101"
+          # Absolute path so the seed script and the server (which run from
+          # different working directories) share one database file.
+          CLIENTDESK_DB_PATH: ${{ github.workspace }}/data/ci.db
         run: |
           # The smoke test signs in for real, so seed a workspace first.
           (cd ../.. && npx tsx scripts/seed.mts)
-          npx tsx --tsconfig ./tsconfig.json src/main.ts &
+          # Log to a file: a background child holding the step's stdout open can
+          # stall the whole job.
+          npx tsx --tsconfig ./tsconfig.json src/main.ts > /tmp/api.log 2>&1 &
+          API_PID=$!
+          trap 'kill $API_PID 2>/dev/null || true' EXIT
           for attempt in $(seq 1 40); do
             sleep 1
             if curl -sf http://127.0.0.1:3101/api/v1/health -o /tmp/health.json; then break; fi
@@ -99,7 +106,8 @@ jobs:
           echo "$ROTATED" | grep -q '"refreshToken"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/auth/refresh" \
             -H 'content-type: application/json' -d "{\"refreshToken\":\"$REFRESH\"}")" = "401"
-          pkill -f "apps/api/src/main.ts" || true
+          kill $API_PID 2>/dev/null || true
+          wait $API_PID 2>/dev/null || true
 
   e2e:
     name: Playwright end-to-end

@@ -51,7 +51,7 @@ test.describe("authentication", () => {
     await page.goto("/settings");
     await expect(page.getByRole("heading", { name: "Active sessions" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign out of all other devices" })).toBeVisible();
-    await expect(page.getByText(/Started .* expires /)).toBeVisible();
+    await expect(page.getByText(/Started .* expires /).first()).toBeVisible();
   });
 
   test("forgot-password never reveals whether an account exists", async ({ page }) => {
