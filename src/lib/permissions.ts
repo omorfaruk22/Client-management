@@ -39,7 +39,7 @@ export type ModuleKey = (typeof MODULES)[number]["key"];
 
 export function permissionList(): string[] {
   return MODULES.flatMap((module) =>
-    ACTIONS.map((action) => `${module.key}.${action}`),
+    ACTIONS.map((action) => `${module.key}.${action.key}`),
   );
 }
 

@@ -19,6 +19,8 @@ export type User = {
   department: string | null;
   status: "active" | "inactive";
   lastLoginAt: string | null;
+  /** True when a TOTP authenticator is required at sign-in. */
+  twoFactorEnabled: boolean;
   createdAt: string;
 };
 

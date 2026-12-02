@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getStore, KINDS } from "./store";
+import { conditionMatches, type AutomationContext } from "./automation";
 import type {
   Activity,
   Attachment,
@@ -56,7 +57,13 @@ import type {
   User,
 } from "./types";
 
-type UserDoc = User & { passwordHash: string };
+type UserDoc = User & {
+  passwordHash: string;
+  /** Base32 TOTP secret — never leaves the server. */
+  twoFactorSecret?: string | null;
+  /** bcrypt hashes of the one-time recovery codes. */
+  twoFactorBackupCodes?: string[];
+};
 
 const safeUser = (doc: UserDoc): User => {
   const { passwordHash, ...rest } = doc;
@@ -66,6 +73,7 @@ const safeUser = (doc: UserDoc): User => {
     department: rest.department ?? null,
     status: rest.status === "inactive" ? "inactive" : "active",
     lastLoginAt: rest.lastLoginAt ?? null,
+    twoFactorEnabled: Boolean(rest.twoFactorEnabled),
   };
 };
 
@@ -134,6 +142,7 @@ export async function createUser(input: {
     department: input.department ?? null,
     status: "active",
     lastLoginAt: null,
+    twoFactorEnabled: false,
     createdAt: now(),
   };
   await store.put(KINDS.users, doc);
@@ -674,14 +683,9 @@ export async function deleteTask(userId: string, taskId: string) {
 /* Invoices                                                            */
 /* ------------------------------------------------------------------ */
 
-export function invoiceTotals(items: InvoiceItem[], taxRate: number) {
-  const subtotalCents = items.reduce(
-    (sum, item) => sum + Math.round(item.quantity * item.unitPriceCents),
-    0,
-  );
-  const taxCents = Math.round((subtotalCents * (taxRate ?? 0)) / 100);
-  return { subtotalCents, taxCents, totalCents: subtotalCents + taxCents };
-}
+import { invoiceTotals } from "./money";
+
+export { invoiceTotals };
 
 export function effectiveStatus(invoice: Invoice): InvoiceStatus {
   if (
@@ -1195,6 +1199,88 @@ export async function listUsers(): Promise<UserWithRole[]> {
 
 export async function countUsers() {
   return (await listUsers()).length;
+}
+
+/* Two-factor authentication ------------------------------------------- */
+
+export async function getTwoFactorState(userId: string) {
+  const store = await getStore();
+  const user = await store.get<UserDoc>(KINDS.users, userId);
+  if (!user) return null;
+  return {
+    enabled: Boolean(user.twoFactorEnabled && user.twoFactorSecret),
+    secret: user.twoFactorSecret ?? null,
+    backupCodeHashes: user.twoFactorBackupCodes ?? [],
+  };
+}
+
+export async function enableTwoFactor(
+  userId: string,
+  secret: string,
+  backupCodeHashes: string[],
+) {
+  const store = await getStore();
+  const user = await store.get<UserDoc>(KINDS.users, userId);
+  if (!user) return false;
+  await store.put(KINDS.users, {
+    ...user,
+    twoFactorEnabled: true,
+    twoFactorSecret: secret,
+    twoFactorBackupCodes: backupCodeHashes,
+  });
+  return true;
+}
+
+export async function disableTwoFactor(userId: string) {
+  const store = await getStore();
+  const user = await store.get<UserDoc>(KINDS.users, userId);
+  if (!user) return false;
+  await store.put(KINDS.users, {
+    ...user,
+    twoFactorEnabled: false,
+    twoFactorSecret: null,
+    twoFactorBackupCodes: [],
+  });
+  return true;
+}
+
+export async function replaceBackupCodes(userId: string, hashes: string[]) {
+  const store = await getStore();
+  const user = await store.get<UserDoc>(KINDS.users, userId);
+  if (!user) return false;
+  await store.put(KINDS.users, { ...user, twoFactorBackupCodes: hashes });
+  return true;
+}
+
+export async function consumeBackupCode(userId: string, code: string, compare: (code: string, hash: string) => Promise<boolean>) {
+  const store = await getStore();
+  const user = await store.get<UserDoc>(KINDS.users, userId);
+  if (!user) return false;
+  const hashes = user.twoFactorBackupCodes ?? [];
+  for (const hash of hashes) {
+    if (await compare(code, hash)) {
+      await store.put(KINDS.users, {
+        ...user,
+        twoFactorBackupCodes: hashes.filter((item) => item !== hash),
+      });
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function setPasswordHash(userId: string, passwordHash: string) {
+  const store = await getStore();
+  const user = await store.get<UserDoc>(KINDS.users, userId);
+  if (!user) return false;
+  await store.put(KINDS.users, { ...user, passwordHash });
+  return true;
+}
+
+export async function getPasswordHash(userId: string) {
+  const store = await getStore();
+  const user = await store.get<UserDoc>(KINDS.users, userId);
+  return user?.passwordHash ?? null;
 }
 
 export async function touchLastLogin(userId: string) {
@@ -2761,34 +2847,9 @@ export async function listAutomationRuns(limit = 25): Promise<AutomationRun[]> {
   return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
 }
 
-export type AutomationContext = {
-  recordId: string;
-  label: string;
-  href?: string | null;
-  amountCents?: number | null;
-  priority?: string | null;
-  status?: string | null;
-  ownerId?: string | null;
-};
+export type { AutomationContext };
 
-function conditionMatches(rule: AutomationRule, context: AutomationContext) {
-  if (rule.conditionField === "none" || rule.conditionOperator === "none" || !rule.conditionValue) {
-    return true;
-  }
-  if (rule.conditionField === "amount") {
-    const limit = Number.parseFloat(rule.conditionValue);
-    if (!Number.isFinite(limit) || context.amountCents == null) return false;
-    const cents = Math.round(limit * 100);
-    return rule.conditionOperator === "gte" ? context.amountCents >= cents : context.amountCents <= cents;
-  }
-  const actual = String(
-    rule.conditionField === "priority" ? context.priority ?? "" : context.status ?? "",
-  ).toLowerCase();
-  const expected = rule.conditionValue.toLowerCase();
-  if (rule.conditionOperator === "eq") return actual === expected;
-  if (rule.conditionOperator === "gte") return actual >= expected;
-  return actual <= expected;
-}
+
 
 /**
  * Runs every enabled rule for a trigger. Rules never touch money: the only

@@ -52,6 +52,7 @@ reachable, `sqlite` otherwise) plus the last connection error, if any.
 | **Documents** | File attachments (up to 4 MB) attached to a client, invoice, expense or ticket, served through a permission-checked route |
 | **Automation** | If-this-then-that rules that notify, assign or re-prioritise when invoices, tickets, leads or quotations change |
 | **Notifications** | In-app notification centre fed by automation rules, payments and overdue invoices |
+| **2FA** | TOTP two-factor sign-in with single-use recovery codes, plus in-app password change |
 | **PDF & Excel** | Server-generated invoice/quotation PDFs (pdf-lib) and real .xlsx exports (exceljs) alongside CSV |
 | **Search** | One box across clients, leads, deals, quotations, invoices, projects and tickets |
 | **Audit log**| Append-only record of creates, updates, deletes, status/stage moves, sign-ins and role changes |
@@ -252,10 +253,26 @@ honest status of what is live in this build.
 | 5 | Automation rules (notify / assign / re-prioritise), in-app notifications, document attachments, PDF + Excel export | **Shipped (in-app, no queue needed)** |
 | 5b | Outbound email/SMS/WhatsApp, webhooks, campaigns, real-time sockets | Planned (needs SMTP + queue) |
 | 6 | Reports, CSV exports, global search, CSV import with column mapping | **Shipped** |
-| 7 | NestJS API service, Docker/CI, Playwright & Jest suites, Atlas backup drill | Planned |
+| 7 | 2FA sign-in, recovery codes, unit-test suite, CI workflow, Dockerfile + compose | **Shipped (unit + CI)** |
+| 8 | NestJS API service, Playwright E2E, Atlas backup drill | Planned |
 
 Money is stored in integer minor units everywhere; financial mutations are single-document
 transactions so partial states cannot be persisted.
+
+---
+
+## Tests and CI
+
+```bash
+npm run typecheck   # tsc --noEmit
+npm test            # node:test via tsx — money maths, RBAC catalogue, TOTP, automation conditions
+npm run build
+```
+
+`.github/workflows/ci.yml` runs all three on every push (`main`, `arena/**`) and on pull
+requests. `Dockerfile` + `docker-compose.yml` give a local production-parity stack
+(app + MongoDB); the compose stack has not been built inside this workspace, so treat
+the image as untested rather than proven.
 
 ---
 

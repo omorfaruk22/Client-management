@@ -1,5 +1,23 @@
 # Testing guide
 
+## Automated suite (what CI runs)
+
+```bash
+npm run typecheck   # tsc --noEmit
+npm test            # node:test via tsx — money, permissions, TOTP, automation
+npm run build       # production build
+```
+
+`.github/workflows/ci.yml` runs those three steps on every push to `main` and on
+`arena/**` branches, plus pull requests. The suite needs no database and no network:
+it covers the pure layers (`src/lib/money.ts`, `src/lib/permissions.ts`,
+`src/lib/totp.ts`, `src/lib/automation.ts`).
+
+A permissions test caught a real bug: `permissionList()` used to emit
+`clients.[object Object]`, so custom roles were saved with **zero** permissions.
+It now emits `module.action` and is asserted against the module × action matrix.
+
+
 ## Automated gates in use
 
 - `npm run build` — TypeScript + lint must pass before any deploy.

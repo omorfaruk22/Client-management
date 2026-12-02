@@ -2,12 +2,19 @@
 
 import { redirect } from "next/navigation";
 import {
+  clearPendingTwoFactorCookie,
+  clearSessionCookie,
+  createPendingTwoFactorToken,
   createSessionToken,
+  getPendingTwoFactorUser,
   hashPassword,
   markLogin,
+  setPendingTwoFactorCookie,
   setSessionCookie,
   verifyPassword,
 } from "@/lib/auth";
+import { consumeBackupCode, getTwoFactorState, getPasswordHash, setPasswordHash } from "@/lib/repo";
+import { verifyTotp } from "@/lib/totp";
 import {
   countUsers,
   createUser,
@@ -45,17 +52,119 @@ export async function loginAction(
     return { error: "Those credentials don't match our records." };
   }
 
-  await markLogin(user.id);
+  if (user.twoFactorEnabled && user.twoFactorSecret) {
+    await setPendingTwoFactorCookie(await createPendingTwoFactorToken(user.id));
+    redirect("/login/2fa");
+  }
+
+  return completeLogin(user.id, user.name, "password");
+}
+
+async function completeLogin(
+  userId: string,
+  name: string,
+  method: string,
+): Promise<never> {
+  await markLogin(userId);
+  await clearPendingTwoFactorCookie();
   await logAudit({
-    userId: user.id,
-    userName: user.name,
+    userId,
+    userName: name,
     module: "auth",
     action: "login",
-    recordId: user.id,
-    message: `${user.name} signed in`,
+    recordId: userId,
+    message: `${name} signed in (${method})`,
   });
-  await setSessionCookie(await createSessionToken(user.id));
+  await setSessionCookie(await createSessionToken(userId));
   redirect("/");
+}
+
+/** Second step: a 6-digit TOTP code or one of the recovery codes. */
+export async function verifyTwoFactorAction(
+  _prev: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const user = await getPendingTwoFactorUser();
+  if (!user) {
+    return { error: "Your sign-in attempt expired. Start again." };
+  }
+
+  const raw = String(formData.get("code") ?? "").trim();
+  if (!raw) return { error: "Enter the 6-digit code from your authenticator app." };
+
+  const state = await getTwoFactorState(user.id);
+  if (!state?.enabled || !state.secret) {
+    return { error: "Two-factor authentication is not configured for this account." };
+  }
+
+  if (verifyTotp(state.secret, raw)) {
+    await completeLogin(user.id, user.name, "password + 2FA");
+  }
+
+  const normalised = raw.toUpperCase().replace(/\s/g, "");
+  const usedBackup = await consumeBackupCode(user.id, normalised, verifyPassword);
+  if (usedBackup) {
+    await logAudit({
+      userId: user.id,
+      userName: user.name,
+      module: "auth",
+      action: "login",
+      recordId: user.id,
+      message: `${user.name} signed in with a recovery code`,
+    });
+    await logAudit({
+      userId: user.id,
+      userName: user.name,
+      module: "auth",
+      action: "2fa-backup-code",
+      recordId: user.id,
+      message: "A two-factor recovery code was used and invalidated",
+    });
+    await completeLogin(user.id, user.name, "recovery code");
+  }
+
+  return { error: "That code is not valid. Codes rotate every 30 seconds." };
+}
+
+export async function cancelTwoFactorAction() {
+  await clearPendingTwoFactorCookie();
+  await clearSessionCookie();
+  redirect("/login?cancelled=1");
+}
+
+/* Authenticated security settings ------------------------------------- */
+
+export type SecurityState = { error?: string; success?: string; codes?: string[] } | null;
+
+export async function changePasswordAction(
+  _prev: SecurityState,
+  formData: FormData,
+): Promise<SecurityState> {
+  const session = await import("@/lib/auth").then((mod) => mod.getCurrentUser());
+  if (!session) redirect("/login");
+
+  const current = String(formData.get("currentPassword") ?? "");
+  const next = String(formData.get("newPassword") ?? "");
+  const confirm = String(formData.get("confirmPassword") ?? "");
+
+  if (next.length < 8) return { error: "Use at least 8 characters for the new password." };
+  if (next !== confirm) return { error: "The two new passwords do not match." };
+
+  const hash = await getPasswordHash(session.id);
+  if (!hash || !(await verifyPassword(current, hash))) {
+    return { error: "Your current password is incorrect." };
+  }
+
+  await setPasswordHash(session.id, await hashPassword(next));
+  await logAudit({
+    userId: session.id,
+    userName: session.name,
+    module: "auth",
+    action: "password-change",
+    recordId: session.id,
+    message: `${session.name} changed their password`,
+  });
+  return { success: "Password updated." };
 }
 
 export async function registerAction(

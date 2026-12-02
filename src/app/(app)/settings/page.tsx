@@ -4,6 +4,7 @@ import {
   updateProfileAction,
 } from "@/app/actions/settings";
 import { SubmitButton } from "@/components/forms";
+import { SecurityPanel } from "@/components/SecurityPanel";
 import { PageHeader, SectionCard } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getStore } from "@/lib/store";
@@ -115,6 +116,8 @@ export default async function SettingsPage({
             </div>
           </form>
         </SectionCard>
+
+        <SecurityPanel twoFactorEnabled={user.twoFactorEnabled} />
 
         <SectionCard
           title="Password"
