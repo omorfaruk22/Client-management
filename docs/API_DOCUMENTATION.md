@@ -15,6 +15,7 @@ The application is server-rendered; mutations are Next.js **server actions**
 | GET | `/api/export/leads` | `leads.read` | CSV of the lead funnel |
 | GET | `/api/export/deals` | `deals.read` | CSV of the pipeline |
 | GET | `/api/export/tickets` | `support.read` | CSV of tickets with SLA state |
+| POST | `/api/import` | `clients.write` / `leads.write` | Bulk import from mapped CSV rows (form fields: `entity`, `rows` JSON). Redirects to `/import?created=…&skipped=…`; skips duplicates by email or name; max 500 rows |
 
 Responses: `401` without a session, `403` without the permission, `404` unknown type.
 CSV files are UTF-8 with a `text/csv` content type and a dated filename.

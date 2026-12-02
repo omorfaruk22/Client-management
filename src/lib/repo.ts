@@ -5,6 +5,10 @@ import type {
   AuditLog,
   Contact,
   Expense,
+  Interaction,
+  InteractionType,
+  InteractionWithMeta,
+  KbArticle,
   ExpenseStatus,
   InvoiceWithMeta,
   Payment,
@@ -2360,4 +2364,234 @@ export async function globalSearch(query: string): Promise<SearchHit[]> {
   }
 
   return hits.slice(0, 40);
+}
+
+/* ------------------------------------------------------------------ */
+/* Communications log                                                  */
+/* ------------------------------------------------------------------ */
+
+export async function listInteractions(
+  opts: { clientId?: string; type?: string; search?: string; limit?: number } = {},
+): Promise<InteractionWithMeta[]> {
+  const store = await getStore();
+  const [interactions, clients] = await Promise.all([
+    store.all<Interaction>(KINDS.interactions),
+    store.all<Client>(KINDS.clients),
+  ]);
+  const search = (opts.search ?? "").trim().toLowerCase();
+  return interactions
+    .filter((item) => (opts.clientId ? item.clientId === opts.clientId : true))
+    .filter((item) => (opts.type ? item.type === opts.type : true))
+    .map((item) => ({
+      ...item,
+      clientName: clients.find((client) => client.id === item.clientId)?.name ?? "Unknown client",
+    }))
+    .filter((item) =>
+      search ? `${item.subject} ${item.body ?? ""} ${item.clientName}`.toLowerCase().includes(search) : true,
+    )
+    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+    .slice(0, opts.limit ?? 200);
+}
+
+export async function createInteraction(
+  actorId: string,
+  actorName: string,
+  data: {
+    clientId: string;
+    type: InteractionType;
+    subject: string;
+    body?: string | null;
+    occurredAt?: string | null;
+    durationMinutes?: number | null;
+    projectId?: string | null;
+  },
+) {
+  const store = await getStore();
+  const interaction: Interaction = {
+    id: id(),
+    userId: actorId,
+    clientId: data.clientId,
+    projectId: data.projectId ?? null,
+    type: data.type,
+    subject: data.subject,
+    body: data.body ?? null,
+    occurredAt: data.occurredAt ?? now(),
+    durationMinutes: data.durationMinutes ?? null,
+    ownerId: actorId,
+    ownerName: actorName,
+    createdAt: now(),
+  };
+  await store.put(KINDS.interactions, interaction);
+  return interaction;
+}
+
+export async function deleteInteraction(interactionId: string) {
+  const store = await getStore();
+  await store.remove(KINDS.interactions, interactionId);
+}
+
+/* ------------------------------------------------------------------ */
+/* Calendar (derived from everything with a date)                      */
+/* ------------------------------------------------------------------ */
+
+export type CalendarEvent = {
+  id: string;
+  title: string;
+  date: string;
+  kind: "interaction" | "lead" | "project" | "invoice" | "ticket";
+  href: string;
+  detail: string;
+};
+
+export async function calendarEvents(): Promise<CalendarEvent[]> {
+  const store = await getStore();
+  const [interactions, leads, projects, invoices, tickets] = await Promise.all([
+    store.all<Interaction>(KINDS.interactions),
+    store.all<Lead>(KINDS.leads),
+    store.all<Project>(KINDS.projects),
+    store.all<Invoice>(KINDS.invoices),
+    store.all<Ticket>(KINDS.tickets),
+  ]);
+
+  const events: CalendarEvent[] = [];
+
+  for (const interaction of interactions) {
+    events.push({
+      id: interaction.id,
+      title: `${interaction.type === "meeting" ? "Meeting" : interaction.type === "call" ? "Call" : interaction.type}: ${interaction.subject}`,
+      date: interaction.occurredAt.slice(0, 10),
+      kind: "interaction",
+      href: "/communications",
+      detail: interaction.ownerName ?? "",
+    });
+  }
+  for (const lead of leads) {
+    if (!lead.followUpDate || ["converted", "lost"].includes(lead.status)) continue;
+    events.push({
+      id: lead.id,
+      title: `Follow up: ${lead.name}`,
+      date: lead.followUpDate,
+      kind: "lead",
+      href: `/leads/${lead.id}`,
+      detail: lead.company ?? lead.status,
+    });
+  }
+  for (const project of projects) {
+    if (!project.dueDate || project.status === "completed") continue;
+    events.push({
+      id: project.id,
+      title: `Deadline: ${project.name}`,
+      date: project.dueDate,
+      kind: "project",
+      href: `/projects/${project.id}`,
+      detail: project.status.replace("_", " "),
+    });
+  }
+  for (const invoice of invoices) {
+    if (["paid", "void", "draft"].includes(invoice.status)) continue;
+    events.push({
+      id: invoice.id,
+      title: `Invoice ${invoice.number} due`,
+      date: invoice.dueDate,
+      kind: "invoice",
+      href: `/invoices/${invoice.id}`,
+      detail: invoice.status,
+    });
+  }
+  for (const ticket of tickets) {
+    if (!ticket.slaDueAt || ["resolved", "closed"].includes(ticket.status)) continue;
+    events.push({
+      id: ticket.id,
+      title: `SLA: ${ticket.subject}`,
+      date: ticket.slaDueAt.slice(0, 10),
+      kind: "ticket",
+      href: `/support/${ticket.id}`,
+      detail: `${ticket.priority} priority`,
+    });
+  }
+
+  return events.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/* ------------------------------------------------------------------ */
+/* Knowledge base                                                      */
+/* ------------------------------------------------------------------ */
+
+export function slugify(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+}
+
+export async function listArticles(opts: { search?: string; category?: string } = {}) {
+  const store = await getStore();
+  const articles = await store.all<KbArticle>(KINDS.kbArticles);
+  const search = (opts.search ?? "").trim().toLowerCase();
+  return articles
+    .filter((article) => (opts.category ? article.category === opts.category : true))
+    .filter((article) =>
+      search ? `${article.title} ${article.body} ${article.category}`.toLowerCase().includes(search) : true,
+    )
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function getArticle(articleIdOrSlug: string) {
+  const store = await getStore();
+  const direct = await store.get<KbArticle>(KINDS.kbArticles, articleIdOrSlug);
+  if (direct) return direct;
+  const articles = await store.all<KbArticle>(KINDS.kbArticles);
+  return articles.find((article) => article.slug === articleIdOrSlug) ?? null;
+}
+
+export async function createArticle(
+  actorId: string,
+  data: { title: string; category: string; body: string; published?: boolean },
+) {
+  const store = await getStore();
+  const existing = await store.all<KbArticle>(KINDS.kbArticles);
+  let slug = slugify(data.title) || `article-${Date.now()}`;
+  if (existing.some((article) => article.slug === slug)) {
+    slug = `${slug}-${existing.length + 1}`;
+  }
+  const timestamp = now();
+  const article: KbArticle = {
+    id: id(),
+    userId: actorId,
+    title: data.title,
+    slug,
+    category: data.category,
+    body: data.body,
+    published: data.published ?? true,
+    views: 0,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  await store.put(KINDS.kbArticles, article);
+  return article;
+}
+
+export async function updateArticle(
+  articleId: string,
+  patch: Partial<Pick<KbArticle, "title" | "category" | "body" | "published">>,
+) {
+  const store = await getStore();
+  const article = await store.get<KbArticle>(KINDS.kbArticles, articleId);
+  if (!article) return null;
+  const updated: KbArticle = { ...article, ...patch, id: article.id, updatedAt: now() };
+  await store.put(KINDS.kbArticles, updated);
+  return updated;
+}
+
+export async function incrementArticleViews(articleId: string) {
+  const store = await getStore();
+  const article = await store.get<KbArticle>(KINDS.kbArticles, articleId);
+  if (!article) return;
+  await store.put(KINDS.kbArticles, { ...article, views: (article.views ?? 0) + 1 });
+}
+
+export async function deleteArticle(articleId: string) {
+  const store = await getStore();
+  await store.remove(KINDS.kbArticles, articleId);
 }

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
-import { logAudit } from "@/lib/repo";
+import { getInvoice, logAudit, nextInvoiceNumber } from "@/lib/repo";
 import {
   createInvoice,
   deleteInvoice,
@@ -136,4 +136,42 @@ export async function deleteInvoiceAction(form: FormData) {
   });
   revalidate();
   redirect("/invoices");
+}
+
+/** Repeats an invoice as a fresh draft with a new number — the usual monthly retainer move. */
+export async function duplicateInvoiceAction(form: FormData) {
+  const user = await requirePermission("invoices.write");
+  const invoiceId = String(form.get("id") ?? "");
+  const source = await getInvoice(user.id, invoiceId);
+  if (!source) redirect("/invoices");
+
+  const today = new Date().toISOString().slice(0, 10);
+  const due = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+
+  const invoice = await createInvoice(user.id, {
+    clientId: source.clientId,
+    projectId: source.projectId,
+    number: await nextInvoiceNumber(user.id),
+    issueDate: today,
+    dueDate: due,
+    taxRate: source.taxRate,
+    notes: source.notes,
+    status: "draft",
+    items: (source.items ?? []).map((item) => ({
+      description: item.description,
+      quantity: item.quantity,
+      unitPriceCents: item.unitPriceCents,
+    })),
+  });
+
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "invoices",
+    action: "duplicate",
+    recordId: invoice.id,
+    message: `Repeated invoice ${source.number} as ${invoice.number}`,
+  });
+  revalidate();
+  redirect(`/invoices/${invoice.id}`);
 }

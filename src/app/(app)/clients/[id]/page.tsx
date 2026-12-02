@@ -33,6 +33,7 @@ import {
   getClient,
   listContacts,
   listInvoices,
+  listInteractions,
   listNotes,
   listProjects,
   listTasks,
@@ -63,13 +64,14 @@ export default async function ClientDetailPage({
   const client = await getClient(user.id, id);
   if (!client) notFound();
 
-  const [projects, invoices, tasks, notes, contacts, tickets] = await Promise.all([
+  const [projects, invoices, tasks, notes, contacts, tickets, interactions] = await Promise.all([
     listProjects(user.id, { clientId: client.id }),
     listInvoices(user.id, { clientId: client.id }),
     listTasks(user.id, { clientId: client.id }),
     listNotes(user.id, client.id),
     listContacts(client.id),
     listTickets({ clientId: client.id }),
+    listInteractions({ clientId: client.id, limit: 8 }),
   ]);
   const canEditContacts = can(user.permissions, "clients.write");
 
@@ -476,6 +478,35 @@ export default async function ClientDetailPage({
                 </div>
               </form>
             ) : null}
+          </SectionCard>
+
+          <SectionCard
+            title="Communications"
+            description="The last things you actually said to this client"
+            action={
+              <Link href="/communications" className="text-xs font-semibold text-brand-600 hover:text-brand-700">
+                Log one
+              </Link>
+            }
+          >
+            {interactions.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-slate-500">No calls or meetings logged yet.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {interactions.map((item) => (
+                  <li key={item.id} className="flex items-start justify-between gap-3 px-5 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-slate-800">{item.subject}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        {item.type} · {item.ownerName ?? "—"}
+                        {item.durationMinutes ? ` · ${item.durationMinutes} min` : ""}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-[11px] text-slate-400">{relativeTime(item.occurredAt)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </SectionCard>
 
           <SectionCard

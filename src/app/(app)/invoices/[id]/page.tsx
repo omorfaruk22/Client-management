@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import {
   ArrowLeft,
   CheckCircle2,
+  Copy,
   Mail,
   Pencil,
   Send,
@@ -19,6 +20,7 @@ import { Badge, PageHeader } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
 import { getInvoice, listPayments } from "@/lib/repo";
 import { recordPaymentAction, deletePaymentAction } from "@/app/actions/billing";
+import { duplicateInvoiceAction } from "@/app/actions/invoices";
 import { can } from "@/lib/permissions";
 import {
   formatDate,
@@ -87,6 +89,14 @@ export default async function InvoiceDetailPage({
         action={
           <>
             <PrintButton />
+            {can(user.permissions, "invoices.write") ? (
+              <form action={duplicateInvoiceAction}>
+                <input type="hidden" name="id" value={invoice.id} />
+                <button type="submit" className="btn-secondary" title="Create a draft copy with a new number">
+                  <Copy className="h-4 w-4" /> Repeat
+                </button>
+              </form>
+            ) : null}
             <Link href={`/invoices/${invoice.id}/edit`} className="btn-primary">
               <Pencil className="h-4 w-4" /> Edit
             </Link>

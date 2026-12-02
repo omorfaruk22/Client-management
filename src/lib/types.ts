@@ -397,3 +397,41 @@ export type TicketWithMeta = Ticket & {
   assigneeName: string | null;
   slaBreached: boolean;
 };
+
+/* ------------------------------------------------------------------ */
+/* Communications and knowledge base                                   */
+/* ------------------------------------------------------------------ */
+
+export type InteractionType = "call" | "email" | "meeting" | "whatsapp" | "note";
+
+export type Interaction = {
+  id: string;
+  userId: string;
+  clientId: string;
+  projectId: string | null;
+  type: InteractionType;
+  subject: string;
+  body: string | null;
+  occurredAt: string;
+  durationMinutes: number | null;
+  ownerId: string;
+  ownerName: string | null;
+  createdAt: string;
+};
+
+export type InteractionWithMeta = Interaction & {
+  clientName: string;
+};
+
+export type KbArticle = {
+  id: string;
+  userId: string;
+  title: string;
+  slug: string;
+  category: string;
+  body: string;
+  published: boolean;
+  views: number;
+  createdAt: string;
+  updatedAt: string;
+};

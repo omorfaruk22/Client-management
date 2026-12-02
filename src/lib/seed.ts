@@ -22,6 +22,10 @@ import {
   createExpense,
   createTicket,
   createContact,
+  createArticle,
+  createInteraction,
+  listArticles,
+  listInteractions,
   recordPayment,
   updateRole,
   allRoleDocs,
@@ -171,6 +175,7 @@ export async function ensureDemoData() {
     await ensureTeam(roles);
     await ensurePipeline();
     await ensureOperations();
+    await ensureKnowledge();
     return false;
   }
 
@@ -515,6 +520,7 @@ export async function ensureDemoData() {
   await ensureTeam(roles);
   await ensurePipeline();
   await ensureOperations();
+  await ensureKnowledge();
 
   return true;
 }
@@ -806,4 +812,69 @@ async function listContactsFor(clientId: string) {
 async function listPayments() {
   const { listPayments: inner } = await import("./repo");
   return inner();
+}
+
+/** Seeds the communications log and knowledge base once. */
+export async function ensureKnowledge() {
+  const [interactions, articles, clients] = await Promise.all([
+    listInteractions({ limit: 5 }),
+    listArticles(),
+    listClients(DEMO_USER_ID),
+  ]);
+
+  const demo = await findUserByEmail(DEMO_EMAIL);
+  const sales = await findUserByEmail("sales@clientdesk.app");
+  const pm = await findUserByEmail("pm@clientdesk.app");
+  const actor = demo ?? null;
+  if (!actor || clients.length === 0) return false;
+
+  if (interactions.length === 0) {
+    const seeds = [
+      { type: "call" as const, subject: "Kick-off call — redesign scope", minutes: 35, days: -2, client: clients[0], owner: actor, body: "Agreed the sitemap, confirmed the CMS choice and set a two-week design window." },
+      { type: "meeting" as const, subject: "Design review with stakeholders", minutes: 60, days: -5, client: clients[0], owner: pm ?? actor, body: "Three of five pages approved. Homepage hero needs another pass." },
+      { type: "email" as const, subject: "Sent the revised quotation", minutes: null, days: -7, client: clients[1] ?? clients[0], owner: sales ?? actor, body: "Shared QTN with the updated scope and asked for confirmation by Friday." },
+      { type: "whatsapp" as const, subject: "Payment reminder", minutes: null, days: -1, client: clients[2] ?? clients[0], owner: actor, body: "Client confirmed the bank transfer was initiated today." },
+      { type: "note" as const, subject: "Renewal risk", minutes: null, days: -3, client: clients[1] ?? clients[0], owner: actor, body: "They mentioned budget freezes in Q1 — plan a check-in in February." },
+    ];
+    for (const seed of seeds) {
+      await createInteraction(seed.owner.id, seed.owner.name, {
+        clientId: seed.client.id,
+        type: seed.type,
+        subject: seed.subject,
+        body: seed.body,
+        occurredAt: new Date(Date.now() + seed.days * 86400000).toISOString(),
+        durationMinutes: seed.minutes,
+      });
+    }
+  }
+
+  if (articles.length === 0) {
+    const seeds = [
+      {
+        category: "Billing",
+        title: "How partial payments work",
+        body: "An invoice keeps a running balance: total minus everything received, plus anything refunded.\n\n1. Open the invoice and use Record payment.\n2. Enter the amount actually received, the method and the reference.\n3. The invoice becomes Paid only when the balance reaches zero.\n4. A refund re-opens the balance and the invoice returns to Sent.\n\nMoney is stored in minor units, so totals never drift.",
+      },
+      {
+        category: "Process",
+        title: "Lead to cash in five steps",
+        body: "1. Capture the lead with a source and an owner.\n2. Qualify it, then convert — that creates the client and a deal in one go.\n3. Send a quotation; convert the accepted one into an invoice.\n4. Record payments as they arrive.\n5. Watch Reports for invoiced vs collected.",
+      },
+      {
+        category: "Onboarding",
+        title: "Adding a teammate",
+        body: "Go to Team → Add a teammate, pick a role and hand over the temporary password privately.\n\nRoles control what they can see and do. Custom roles live under Roles; built-in roles are managed by the app so new modules never silently disappear from them.",
+      },
+      {
+        category: "Technical",
+        title: "What the SLA clock means",
+        body: "Every ticket gets an SLA deadline from its priority: high 4 hours, medium 24 hours, low 72 hours.\n\nWhen the deadline passes before the ticket is resolved or closed, the queue shows an SLA breach badge and the ticket turns up under Calendar as overdue.",
+      },
+    ];
+    for (const seed of seeds) {
+      await createArticle(actor.id, { ...seed, published: true });
+    }
+  }
+
+  return true;
 }

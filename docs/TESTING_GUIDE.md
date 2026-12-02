@@ -9,6 +9,9 @@
   `/team`, `/roles`, `/audit-logs`, `/search?q=…`).
 - RBAC matrix check: mint a session for each seeded role and assert
   `200` vs `307 → /?denied=1`.
+- Import check: `POST /api/import` with two rows where one is a duplicate →
+  redirect reports `created=1&skipped=1`; a role without `clients.write` gets
+  `error=permission`.
 - Business-logic check via `npx tsx` against the local store: lead conversion is
   idempotent, partial payments move an invoice to `paid` only at zero balance,
   refunds re-open it.

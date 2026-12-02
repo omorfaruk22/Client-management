@@ -6,6 +6,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   BarChart3,
   Banknote,
+  BookOpen,
+  CalendarDays,
+  MessagesSquare,
   CheckSquare,
   FileSignature,
   FileText,
@@ -44,6 +47,9 @@ const NAV = [
   { href: "/expenses", label: "Expenses", icon: Wallet, permission: "expenses.read" },
   { href: "/support", label: "Support", icon: LifeBuoy, permission: "support.read" },
   { href: "/products", label: "Products", icon: Package, permission: "products.read" },
+  { href: "/communications", label: "Communications", icon: MessagesSquare, permission: "communications.read" },
+  { href: "/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/knowledge", label: "Knowledge base", icon: BookOpen, permission: "kb.read" },
 ];
 
 const ORG_NAV = [

@@ -45,6 +45,10 @@ reachable, `sqlite` otherwise) plus the last connection error, if any.
 | **Support** | Tickets with SLA clocks (4h/24h/72h), priority, assignee, breach detection |
 | **Products** | Price catalogue used by quotations so nobody invents numbers |
 | **Reports** | Six-month invoiced/collected/spend chart, expense split, totals, CSV exports |
+| **Communications** | Logged calls, emails, meetings and WhatsApp notes, with a per-client timeline |
+| **Calendar** | Follow-ups, project deadlines, invoice due dates and ticket SLAs, grouped by day |
+| **Knowledge base** | Internal articles with categories, drafts and view counts |
+| **Import** | CSV import for clients or leads with column mapping, duplicate skipping and an audit entry |
 | **Search** | One box across clients, leads, deals, quotations, invoices, projects and tickets |
 | **Audit log**| Append-only record of creates, updates, deletes, status/stage moves, sign-ins and role changes |
 | **Dashboard**| KPIs, 6-month revenue chart, tasks due, unpaid invoices, activity feed, at-risk projects |
@@ -73,6 +77,10 @@ records what happened so the dashboard always tells a story.
 /support              Ticket queue     /support/new   /support/[id]
 /products             Price catalogue
 /reports              Analytics + CSV exports
+/communications       Interaction log
+/calendar             Deadlines, follow-ups, SLAs
+/knowledge            Knowledge base     /knowledge/[slug]
+/import               CSV import with column mapping
 /search               Global search
 /team                 Team & roles
 /roles                Permission matrix (custom roles)
@@ -233,9 +241,9 @@ honest status of what is live in this build.
 | 1 | Auth, session security, roles, permissions, team management, leads, deal pipeline, audit log | **Shipped** |
 | 2 | Client 360°: contacts, notes, projects, invoices, tickets per client; products catalogue | **Shipped** |
 | 3 | Quotations with print/PDF view + convert to invoice; partial payments, refunds, invoice balances; expenses with approvals | **Shipped** |
-| 4 | Support tickets with SLA tracking (KB and communications log still open) | **Shipped (core)** |
+| 4 | Support tickets with SLA tracking, knowledge base, communications log, calendar | **Shipped** |
 | 5 | Workflow automation, email campaigns, webhooks, real-time notifications | Planned (needs a queue/worker) |
-| 6 | Reports, CSV exports, global search (import with column mapping still open) | **Shipped (core)** |
+| 6 | Reports, CSV exports, global search, CSV import with column mapping | **Shipped** |
 | 7 | NestJS API service, Docker/CI, Playwright & Jest suites, Atlas backup drill | Planned |
 
 Money is stored in integer minor units everywhere; financial mutations are single-document

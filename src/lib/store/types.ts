@@ -29,6 +29,8 @@ export const KINDS = {
   quotations: "quotations",
   contacts: "contacts",
   tickets: "tickets",
+  interactions: "interactions",
+  kbArticles: "kbArticles",
 } as const;
 
 export type Kind = (typeof KINDS)[keyof typeof KINDS];
