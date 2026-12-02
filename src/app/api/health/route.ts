@@ -58,8 +58,10 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const wantDeps = url.searchParams.get("deps") === "1";
   if (url.searchParams.get("probe") === "email") {
+    // Always 200 with the verdict inside the body: this is a diagnostic, and a
+    // failed probe (bad token or rejected App Password) must stay readable.
     const result = await emailProbe(url.searchParams.get("token") ?? "");
-    return NextResponse.json(result, { status: result.ok ? 200 : 401 });
+    return NextResponse.json(result, { headers: { "cache-control": "no-store" } });
   }
   try {
     const store = await getStore();
