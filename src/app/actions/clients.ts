@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { logAudit } from "@/lib/repo";
 import {
   createClient,
   createNote,
@@ -43,41 +44,74 @@ function readClientForm(form: FormData) {
 }
 
 export async function createClientAction(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePermission("clients.write");
   const data = readClientForm(form);
   const client = await createClient(user.id, data);
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "clients",
+    action: "create",
+    recordId: client.id,
+    message: `Created client “${client.name}”`,
+  });
   revalidate();
   redirect(`/clients/${client.id}`);
 }
 
 export async function updateClientAction(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePermission("clients.write");
   const clientId = String(form.get("id") ?? "");
   const data = readClientForm(form);
   await updateClient(user.id, clientId, data);
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "clients",
+    action: "update",
+    recordId: clientId,
+    message: `Updated client “${data.name}”`,
+  });
   revalidate();
   redirect(`/clients/${clientId}`);
 }
 
 export async function setClientStatusAction(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePermission("clients.write");
   const clientId = String(form.get("id") ?? "");
   const status = String(form.get("status") ?? "lead") as ClientStatus;
   await updateClient(user.id, clientId, {
     status: STATUSES.includes(status) ? status : "lead",
   });
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "clients",
+    action: "status",
+    recordId: clientId,
+    message: `Client moved to ${status}`,
+  });
   revalidate();
 }
 
 export async function deleteClientAction(form: FormData) {
-  const user = await requireUser();
-  await deleteClient(user.id, String(form.get("id") ?? ""));
+  const user = await requirePermission("clients.write");
+  const clientId = String(form.get("id") ?? "");
+  await deleteClient(user.id, clientId);
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "clients",
+    action: "delete",
+    recordId: clientId,
+    message: "Deleted a client",
+  });
   revalidate();
   redirect("/clients");
 }
 
 export async function addNoteAction(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePermission("clients.write");
   const clientId = String(form.get("clientId") ?? "");
   const body = String(form.get("body") ?? "").trim();
   if (body) await createNote(user.id, clientId, body);
@@ -85,7 +119,7 @@ export async function addNoteAction(form: FormData) {
 }
 
 export async function deleteNoteAction(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePermission("clients.write");
   await deleteNote(user.id, String(form.get("id") ?? ""));
   revalidate();
 }

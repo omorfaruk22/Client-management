@@ -3,8 +3,9 @@ import { SignJWT, jwtVerify } from "jose";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getUserById } from "./repo";
-import type { User } from "./types";
+import { getUserById, touchLastLogin } from "./repo";
+import { can } from "./permissions";
+import type { UserWithRole } from "./types";
 
 const COOKIE_NAME = "cms_session";
 const SECRET = new TextEncoder().encode(
@@ -52,17 +53,34 @@ export async function clearSessionCookie() {
   store.delete(COOKIE_NAME);
 }
 
-export const getCurrentUser = cache(async (): Promise<User | null> => {
-  const store = await cookies();
-  const token = store.get(COOKIE_NAME)?.value;
-  if (!token) return null;
-  const userId = await readSessionToken(token);
-  if (!userId) return null;
-  return getUserById(userId);
-});
+export const getCurrentUser = cache(
+  async (): Promise<UserWithRole | null> => {
+    const store = await cookies();
+    const token = store.get(COOKIE_NAME)?.value;
+    if (!token) return null;
+    const userId = await readSessionToken(token);
+    if (!userId) return null;
+    const user = await getUserById(userId);
+    if (!user || user.status === "inactive") return null;
+    return user;
+  },
+);
 
-export async function requireUser(): Promise<User> {
+export async function requireUser(): Promise<UserWithRole> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   return user;
+}
+
+/** Loads the current user and stops the request unless they hold a permission. */
+export async function requirePermission(
+  permission: string,
+): Promise<UserWithRole> {
+  const user = await requireUser();
+  if (!can(user.permissions, permission)) redirect("/?denied=1");
+  return user;
+}
+
+export async function markLogin(userId: string) {
+  await touchLastLogin(userId);
 }

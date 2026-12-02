@@ -28,7 +28,7 @@ import {
   ProgressBar,
   SectionCard,
 } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import {
   getClient,
   listInvoices,
@@ -54,7 +54,7 @@ export default async function ClientDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requirePermission("clients.read");
   const { id } = await params;
   const client = await getClient(user.id, id);
   if (!client) notFound();

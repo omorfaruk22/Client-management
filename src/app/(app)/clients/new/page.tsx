@@ -3,12 +3,12 @@ import { ArrowLeft } from "lucide-react";
 import { createClientAction } from "@/app/actions/clients";
 import { ClientForm } from "@/components/ClientForm";
 import { PageHeader } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewClientPage() {
-  await requireUser();
+  await requirePermission("clients.write");
   return (
     <div className="mx-auto max-w-3xl">
       <Link

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { FileText, Plus } from "lucide-react";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { listInvoices } from "@/lib/repo";
 import {
   cn,
@@ -27,7 +27,7 @@ export default async function InvoicesPage({
 }: {
   searchParams: Promise<{ q?: string; status?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requirePermission("invoices.read");
   const params = await searchParams;
   const invoices = await listInvoices(user.id, {
     search: params.q,

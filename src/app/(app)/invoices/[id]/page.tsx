@@ -16,7 +16,7 @@ import {
 import { ConfirmForm } from "@/components/forms";
 import { PrintButton } from "@/components/PrintButton";
 import { Badge, PageHeader } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { getInvoice } from "@/lib/repo";
 import {
   formatDate,
@@ -58,7 +58,7 @@ export default async function InvoiceDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requirePermission("invoices.read");
   const { id } = await params;
   const invoice = await getInvoice(user.id, id);
   if (!invoice) notFound();

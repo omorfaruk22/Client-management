@@ -1,6 +1,7 @@
 # ClientDesk — Client Management System
 
-A calm, full-stack workspace for managing **clients, projects, tasks and invoices**.
+A calm, full-stack CRM workspace for **clients, leads, deals, projects, tasks and invoices**,
+with role-based access control.
 Built with Next.js 15 (App Router), React 19, Tailwind CSS v4, MongoDB Atlas and a
 local SQLite fallback for development.
 
@@ -34,6 +35,11 @@ reachable, `sqlite` otherwise) plus the last connection error, if any.
 | Module       | What you can do                                                                 |
 | ------------ | ------------------------------------------------------------------------------- |
 | **Auth**     | Register, sign in, sign out. Session cookies (HttpOnly, signed JWT), bcrypt hash |
+| **Roles**    | 7 built-in roles + custom roles, module × action permission matrix, enforced in pages **and** server actions |
+| **Team**     | Add teammates, assign roles, activate/deactivate accounts, last sign-in |
+| **Leads**    | Funnel with status tabs, owner, source, follow-up dates, one-click conversion to client + deal (idempotent) |
+| **Deals**    | Kanban pipeline, weighted forecast, win rate, stage moves, closed-deal history |
+| **Audit log**| Append-only record of creates, updates, deletes, status/stage moves, sign-ins and role changes |
 | **Dashboard**| KPIs, 6-month revenue chart, tasks due, unpaid invoices, activity feed, at-risk projects |
 | **Clients**  | Directory with search + status tabs, contact details, tags, profile notes, internal notes |
 | **Projects** | Budget, deadline, status, progress bar, per-project tasks and invoices          |
@@ -52,9 +58,46 @@ records what happened so the dashboard always tells a story.
 /projects             Project board    /projects/new  /projects/[id]  /projects/[id]/edit
 /tasks                Task board
 /invoices             Invoice list     /invoices/new  /invoices/[id]  /invoices/[id]/edit
+/leads                Lead funnel      /leads/new     /leads/[id]
+/deals                Deal pipeline    /deals/new     /deals/[id]/edit
+/team                 Team & roles
+/roles                Permission matrix (custom roles)
+/audit-logs           Audit trail
 /settings             Profile & security
 /login  /register  /logout
 ```
+
+---
+
+## Roles & permissions
+
+Sign in as `demo@clientdesk.app` for Super Admin. The other seeded accounts share the
+same password (`demo1234`) and demonstrate the permission boundaries:
+
+| Account | Role | Can reach |
+| --- | --- | --- |
+| `demo@clientdesk.app` | Super Admin | everything |
+| `sales@clientdesk.app` | Sales Manager | clients, leads, deals, invoices (read), team list, audit, settings-free |
+| `agent@clientdesk.app` | Sales Executive | clients, leads, deals, tasks — **no** invoices, team, roles, audit |
+| `finance@clientdesk.app` | Finance Manager | invoices (full), clients/deals/projects (read), audit |
+| `pm@clientdesk.app` | Project Manager | projects & tasks (full), clients/deals (read) |
+
+Permissions are `module.action` strings (`clients.read`, `invoices.manage`, `roles.write`, …)
+plus the `*` wildcard. They are checked in three places:
+
+1. `requirePermission()` on every protected page,
+2. `requirePermission()` inside **every** server action (so a hand-crafted POST cannot bypass the UI),
+3. sidebar navigation filtering, so people only see what they can use.
+
+Access is single-organisation: every teammate shares one dataset (clients, leads, deals,
+projects, invoices) and each record keeps `createdBy` / `ownerId` for accountability.
+Deactivated users are rejected by the session check.
+
+### Known scope notes
+
+- The dashboard aggregates organisation-wide KPIs for any signed-in user.
+- Audit entries are capped at the 300 most recent rows in the UI (append-only in storage).
+- Deleting a record is permanent unless the role has `*.manage`; soft delete/restore is on the roadmap.
 
 ---
 
@@ -67,8 +110,8 @@ npm run dev               # http://localhost:3000
 ```
 
 Open <http://localhost:3000>, sign in with the prefilled demo account and the app
-seeds a complete sample workspace on first run (6 clients, 5 projects, 10 tasks,
-6 invoices, notes and activity).
+seeds a complete sample workspace on first run — roles, 5 teammates, 6 clients,
+5 projects, 10 tasks, 6 invoices, 7 leads, 6 deals, notes and activity.
 
 ### বাংলায় শুরু করো
 
@@ -163,3 +206,23 @@ npm start       # run the production build
   development only.
 - Passwords are hashed with bcrypt (10 rounds) and sessions use signed,
   HttpOnly cookies with a 30-day expiry.
+
+---
+
+## Build phases
+
+The full enterprise specification is being delivered in phases; this table is the
+honest status of what is live in this build.
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 1 | Auth, session security, roles, permissions, team management, leads, deal pipeline, audit log | **Shipped** |
+| 2 | Clients 360° profile (contacts, files, timeline), quotes/proposals with PDF, products catalogue | Next |
+| 3 | Payments (partial/refund) & credit notes, expenses with approvals, recurring invoices | Planned |
+| 4 | Support tickets + SLA, knowledge base, communications log, calendar | Planned |
+| 5 | Workflow automation, email campaigns, webhooks/integrations, notifications | Planned (needs Redis/BullMQ worker) |
+| 6 | Reports & exports (CSV/Excel/PDF), global search indexes, import with column mapping | Planned |
+| 7 | NestJS API service, Docker/CI, Playwright & Jest suites | Planned |
+
+Money is stored in integer minor units everywhere; financial mutations are single-document
+transactions so partial states cannot be persisted.

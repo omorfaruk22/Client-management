@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronRight, Plus, Users } from "lucide-react";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { listClients } from "@/lib/repo";
 import {
   clientStatus,
@@ -26,7 +26,7 @@ export default async function ClientsPage({
 }: {
   searchParams: Promise<{ q?: string; status?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requirePermission("clients.read");
   const params = await searchParams;
   const clients = await listClients(user.id, {
     search: params.q,

@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { updateInvoiceAction } from "@/app/actions/invoices";
 import { InvoiceForm } from "@/components/InvoiceForm";
 import { PageHeader } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { clientOptions, getInvoice, listProjects } from "@/lib/repo";
 import { todayISO } from "@/lib/utils";
 
@@ -15,7 +15,7 @@ export default async function EditInvoicePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requirePermission("invoices.write");
   const { id } = await params;
   const [invoice, clients, projects] = await Promise.all([
     getInvoice(user.id, id),

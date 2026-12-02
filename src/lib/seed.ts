@@ -1,15 +1,24 @@
 import {
   createClient,
+  createDeal,
   createInvoice,
+  createLead,
   createNote,
   createProject,
+  createRole,
   createTask,
   createUser,
   findUserByEmail,
+  listClients,
+  listDeals,
+  listLeads,
+  listRoles,
   listTasks,
   updateTask,
+  updateUser,
 } from "./repo";
 import { hashPassword } from "./auth";
+import { SYSTEM_ROLES, type SystemRole } from "./permissions";
 
 export const DEMO_EMAIL = "demo@clientdesk.app";
 export const DEMO_PASSWORD = "demo1234";
@@ -26,15 +35,74 @@ const cents = (amount: number) => Math.round(amount * 100);
  * Creates a fully populated demo workspace the first time the app runs.
  * Safe to call on every request: it exits early once the demo user exists.
  */
+type RoleMap = Record<string, { id: string; name: string }>;
+
+/** Creates the built-in roles once; returns them keyed by role key. */
+export async function ensureSystemRoles(): Promise<RoleMap> {
+  const existing = await listRoles();
+  const map: RoleMap = {};
+  for (const role of existing) map[role.key] = { id: role.id, name: role.name };
+
+  for (const role of SYSTEM_ROLES as SystemRole[]) {
+    if (map[role.key]) continue;
+    const created = await createRole({
+      key: role.key,
+      name: role.name,
+      description: role.description,
+      permissions: role.permissions,
+    });
+    map[role.key] = { id: created.id, name: created.name };
+  }
+  return map;
+}
+
+async function ensureTeam(roles: RoleMap) {
+  const team = [
+    { name: "Nusrat Jahan", email: "sales@clientdesk.app", role: "sales_manager", department: "Sales" },
+    { name: "Rakib Hasan", email: "finance@clientdesk.app", role: "finance_manager", department: "Finance" },
+    { name: "Priya Das", email: "pm@clientdesk.app", role: "project_manager", department: "Delivery" },
+    { name: "Shakib Al", email: "agent@clientdesk.app", role: "sales_executive", department: "Sales" },
+  ];
+
+  for (const member of team) {
+    const existing = await findUserByEmail(member.email);
+    if (existing) {
+      if (!existing.roleId && roles[member.role]) {
+        await updateUser(existing.id, { roleId: roles[member.role].id });
+      }
+      continue;
+    }
+    await createUser({
+      name: member.name,
+      email: member.email,
+      passwordHash: await hashPassword(DEMO_PASSWORD),
+      company: "Northstar Studio",
+      roleId: roles[member.role]?.id ?? null,
+      department: member.department,
+    });
+  }
+}
+
 export async function ensureDemoData() {
+  const roles = await ensureSystemRoles();
   const existing = await findUserByEmail(DEMO_EMAIL);
-  if (existing) return false;
+
+  if (existing) {
+    if (!existing.roleId && roles.super_admin) {
+      await updateUser(existing.id, { roleId: roles.super_admin.id });
+    }
+    await ensureTeam(roles);
+    await ensurePipeline();
+    return false;
+  }
 
   const user = await createUser({
     name: "Omar Faruk",
     email: DEMO_EMAIL,
     passwordHash: await hashPassword(DEMO_PASSWORD),
     company: "Northstar Studio",
+    roleId: roles.super_admin?.id ?? null,
+    department: "Management",
   });
 
   const clients = await Promise.all([
@@ -363,6 +431,123 @@ export async function ensureDemoData() {
   const taskList = await listTasks(user.id);
   for (const task of taskList.slice(-2)) {
     await updateTask(user.id, task.id, { status: "done" });
+  }
+
+  await ensureTeam(roles);
+  await ensurePipeline();
+
+  return true;
+}
+
+/** Seeds the lead funnel and sales pipeline once, if those collections are empty. */
+export async function ensurePipeline() {
+  const [leads, deals] = await Promise.all([listLeads(), listDeals()]);
+  if (leads.length > 0 || deals.length > 0) return false;
+
+  const demo = await findUserByEmail(DEMO_EMAIL);
+  const sales = await findUserByEmail("sales@clientdesk.app");
+  const agent = await findUserByEmail("agent@clientdesk.app");
+  if (!demo) return false;
+
+  const ownerA = sales?.id ?? demo.id;
+  const ownerB = agent?.id ?? demo.id;
+
+  const leadSeeds = [
+    {
+      name: "Farhan Kabir", company: "Kabir Textiles", email: "farhan@kabirtextiles.com",
+      phone: "+880 1712 334455", source: "referral", service: "ERP integration",
+      valueCents: cents(450000), priority: "high" as const, status: "qualified" as const,
+      followUpDate: day(2), ownerId: ownerA,
+      notes: "Wants a demo of the inventory module before signing.",
+    },
+    {
+      name: "Mehjabin Chowdhury", company: "Glow Beauty", email: "hello@glowbeauty.bd",
+      phone: "+880 1811 992233", source: "website", service: "E-commerce storefront",
+      valueCents: cents(180000), priority: "medium" as const, status: "contacted" as const,
+      followUpDate: day(4), ownerId: ownerB,
+      notes: "Needs Bangla product pages and bKash checkout.",
+    },
+    {
+      name: "Arif Mahmud", company: "Swift Logistics", email: "arif@swiftlogistics.com",
+      phone: "+880 1911 556677", source: "linkedin", service: "Fleet tracking dashboard",
+      valueCents: cents(620000), priority: "high" as const, status: "proposal" as const,
+      followUpDate: day(-1), ownerId: ownerA,
+      notes: "Proposal sent — decision expected this week.",
+    },
+    {
+      name: "Tahsin Rahman", company: "Cafe Aroma", email: "tahsin@cafearoma.bd",
+      phone: "+880 1611 223344", source: "walk-in", service: "Brand identity",
+      valueCents: cents(85000), priority: "low" as const, status: "new" as const,
+      followUpDate: day(1), ownerId: ownerB,
+      notes: null,
+    },
+    {
+      name: "Sadia Islam", company: "MediCare Plus", email: "sadia@medicareplus.bd",
+      phone: "+880 1511 667788", source: "campaign", service: "Patient app",
+      valueCents: cents(950000), priority: "high" as const, status: "negotiation" as const,
+      followUpDate: day(3), ownerId: ownerA,
+      notes: "Legal review in progress; pricing almost agreed.",
+    },
+    {
+      name: "Rashed Khan", company: "Khan Real Estate", email: "rashed@khanre.com",
+      phone: "+880 1311 445566", source: "referral", service: "Property listing portal",
+      valueCents: cents(310000), priority: "medium" as const, status: "new" as const,
+      followUpDate: day(5), ownerId: ownerB,
+      notes: null,
+    },
+    {
+      name: "Faria Noor", company: "Noor Fashion", email: "faria@noorfashion.com",
+      phone: "+880 1411 778899", source: "instagram", service: "Social media retainer",
+      valueCents: cents(60000), priority: "low" as const, status: "lost" as const,
+      followUpDate: null, ownerId: ownerB,
+      notes: "Went with a cheaper freelancer.",
+      lostReason: "Budget",
+    },
+  ];
+
+  for (const lead of leadSeeds) {
+    await createLead(demo.id, lead);
+  }
+
+  const clients = await listClients(demo.id);
+  const clientId = clients[0]?.id ?? null;
+
+  const dealSeeds = [
+    {
+      name: "MediCare Plus — Patient app phase 1",
+      valueCents: cents(950000), stage: "negotiation" as const, probability: 70,
+      expectedCloseDate: day(12), ownerId: ownerA, clientId: clients[1]?.id ?? clientId,
+    },
+    {
+      name: "Swift Logistics — Fleet dashboard",
+      valueCents: cents(620000), stage: "proposal" as const, probability: 50,
+      expectedCloseDate: day(20), ownerId: ownerA, clientId: clients[2]?.id ?? clientId,
+    },
+    {
+      name: "Glow Beauty — Storefront build",
+      valueCents: cents(180000), stage: "qualification" as const, probability: 30,
+      expectedCloseDate: day(30), ownerId: ownerB, clientId: clients[3]?.id ?? clientId,
+    },
+    {
+      name: "Shohoj Foods — Loyalty programme",
+      valueCents: cents(240000), stage: "prospecting" as const, probability: 15,
+      expectedCloseDate: day(45), ownerId: ownerB, clientId: clients[0]?.id ?? clientId,
+    },
+    {
+      name: "ByteCraft — Portal phase 2",
+      valueCents: cents(540000), stage: "won" as const, probability: 100,
+      expectedCloseDate: day(-10), ownerId: ownerA, clientId: clients[1]?.id ?? clientId,
+    },
+    {
+      name: "GreenLeaf — Booking widget",
+      valueCents: cents(110000), stage: "lost" as const, probability: 0,
+      expectedCloseDate: day(-25), ownerId: ownerB, clientId: clients[4]?.id ?? clientId,
+      lostReason: "Project paused indefinitely",
+    },
+  ];
+
+  for (const deal of dealSeeds) {
+    await createDeal(demo.id, deal);
   }
 
   return true;

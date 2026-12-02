@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { logAudit } from "@/lib/repo";
 import {
   createProject,
   deleteProject,
@@ -42,36 +43,69 @@ function readProjectForm(form: FormData) {
 }
 
 export async function createProjectAction(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePermission("projects.write");
   const data = readProjectForm(form);
   if (!data.clientId) redirect("/projects/new?error=client");
   const project = await createProject(user.id, data);
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "projects",
+    action: "create",
+    recordId: project.id,
+    message: `Created project “${project.name}”`,
+  });
   revalidate();
   redirect(`/projects/${project.id}`);
 }
 
 export async function updateProjectAction(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePermission("projects.write");
   const projectId = String(form.get("id") ?? "");
   const data = readProjectForm(form);
   await updateProject(user.id, projectId, data);
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "projects",
+    action: "update",
+    recordId: projectId,
+    message: `Updated project “${data.name}”`,
+  });
   revalidate();
   redirect(`/projects/${projectId}`);
 }
 
 export async function setProjectStatusAction(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePermission("projects.write");
   const projectId = String(form.get("id") ?? "");
   const status = String(form.get("status") ?? "planning") as ProjectStatus;
   await updateProject(user.id, projectId, {
     status: STATUSES.includes(status) ? status : "planning",
   });
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "projects",
+    action: "status",
+    recordId: projectId,
+    message: `Project moved to ${status.replace("_", " ")}`,
+  });
   revalidate();
 }
 
 export async function deleteProjectAction(form: FormData) {
-  const user = await requireUser();
-  await deleteProject(user.id, String(form.get("id") ?? ""));
+  const user = await requirePermission("projects.write");
+  const projectId = String(form.get("id") ?? "");
+  await deleteProject(user.id, projectId);
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "projects",
+    action: "delete",
+    recordId: projectId,
+    message: "Deleted a project",
+  });
   revalidate();
   redirect("/projects");
 }

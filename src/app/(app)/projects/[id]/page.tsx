@@ -23,7 +23,7 @@ import {
   ProgressBar,
   SectionCard,
 } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { getProject, listInvoices, listTasks } from "@/lib/repo";
 import {
   cn,
@@ -43,7 +43,7 @@ export default async function ProjectDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requirePermission("projects.read");
   const { id } = await params;
   const project = await getProject(user.id, id);
   if (!project) notFound();

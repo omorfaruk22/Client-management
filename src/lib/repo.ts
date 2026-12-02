@@ -2,6 +2,15 @@ import { randomUUID } from "node:crypto";
 import { getStore, KINDS } from "./store";
 import type {
   Activity,
+  AuditLog,
+  Deal,
+  DealStage,
+  DealWithMeta,
+  Lead,
+  LeadStatus,
+  Priority,
+  Role,
+  UserWithRole,
   Client,
   ClientStatus,
   ClientWithStats,
@@ -22,6 +31,17 @@ import type {
 } from "./types";
 
 type UserDoc = User & { passwordHash: string };
+
+const safeUser = (doc: UserDoc): User => {
+  const { passwordHash, ...rest } = doc;
+  return {
+    ...rest,
+    roleId: rest.roleId ?? null,
+    department: rest.department ?? null,
+    status: rest.status === "inactive" ? "inactive" : "active",
+    lastLoginAt: rest.lastLoginAt ?? null,
+  };
+};
 
 const now = () => new Date().toISOString();
 const today = () => new Date().toISOString().slice(0, 10);
@@ -50,12 +70,21 @@ export async function findUserByEmail(email: string) {
   );
 }
 
-export async function getUserById(userId: string): Promise<User | null> {
+export async function getUserById(
+  userId: string,
+): Promise<UserWithRole | null> {
   const store = await getStore();
   const user = await store.get<UserDoc>(KINDS.users, userId);
   if (!user) return null;
-  const { passwordHash, ...safe } = user;
-  return safe;
+  const role = user.roleId
+    ? await store.get<Role>(KINDS.roles, user.roleId)
+    : null;
+  return {
+    ...safeUser(user),
+    roleName: role?.name ?? "Unassigned",
+    roleKey: role?.key ?? "none",
+    permissions: role?.permissions ?? [],
+  };
 }
 
 export async function createUser(input: {
@@ -63,6 +92,8 @@ export async function createUser(input: {
   email: string;
   passwordHash: string;
   company?: string | null;
+  roleId?: string | null;
+  department?: string | null;
 }): Promise<User> {
   const store = await getStore();
   const doc: UserDoc = {
@@ -72,16 +103,24 @@ export async function createUser(input: {
     passwordHash: input.passwordHash,
     company: input.company ?? null,
     currency: "BDT",
+    roleId: input.roleId ?? null,
+    department: input.department ?? null,
+    status: "active",
+    lastLoginAt: null,
     createdAt: now(),
   };
   await store.put(KINDS.users, doc);
-  const { passwordHash, ...safe } = doc;
-  return safe;
+  return safeUser(doc);
 }
 
 export async function updateUser(
   userId: string,
-  patch: Partial<Pick<User, "name" | "email" | "company" | "currency">>,
+  patch: Partial<
+    Pick<
+      User,
+      "name" | "email" | "company" | "currency" | "roleId" | "department" | "status"
+    >
+  >,
 ) {
   const store = await getStore();
   const user = await store.get<UserDoc>(KINDS.users, userId);
@@ -124,7 +163,7 @@ export async function logActivity(input: {
 
 export async function listActivity(userId: string, limit = 12) {
   const store = await getStore();
-  const items = await store.list<Activity>(KINDS.activity, userId);
+  const items = await store.all<Activity>(KINDS.activity);
   return items
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, limit);
@@ -140,10 +179,10 @@ export async function listClients(
 ): Promise<ClientWithStats[]> {
   const store = await getStore();
   const [clients, projects, tasks, invoices] = await Promise.all([
-    store.list<Client>(KINDS.clients, userId),
-    store.list<Project>(KINDS.projects, userId),
-    store.list<Task>(KINDS.tasks, userId),
-    store.list<Invoice & { items?: InvoiceItem[] }>(KINDS.invoices, userId),
+    store.all<Client>(KINDS.clients),
+    store.all<Project>(KINDS.projects),
+    store.all<Task>(KINDS.tasks),
+    store.all<Invoice & { items?: InvoiceItem[] }>(KINDS.invoices),
   ]);
 
   const search = (opts.search ?? "").trim().toLowerCase();
@@ -201,13 +240,13 @@ export async function listClients(
 export async function getClient(userId: string, clientId: string) {
   const store = await getStore();
   const client = await store.get<Client>(KINDS.clients, clientId);
-  if (!client || client.userId !== userId) return null;
+  if (!client) return null;
   return client;
 }
 
 export async function clientOptions(userId: string) {
   const store = await getStore();
-  const clients = await store.list<Client>(KINDS.clients, userId);
+  const clients = await store.all<Client>(KINDS.clients);
   return clients
     .map((c) => ({ id: c.id, name: c.name, company: c.company }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -286,10 +325,10 @@ export async function deleteClient(userId: string, clientId: string) {
   const client = await getClient(userId, clientId);
   if (!client) return;
   const [projects, tasks, invoices, notes] = await Promise.all([
-    store.list<Project>(KINDS.projects, userId),
-    store.list<Task>(KINDS.tasks, userId),
-    store.list<Invoice>(KINDS.invoices, userId),
-    store.list<Note>(KINDS.notes, userId),
+    store.all<Project>(KINDS.projects),
+    store.all<Task>(KINDS.tasks),
+    store.all<Invoice>(KINDS.invoices),
+    store.all<Note>(KINDS.notes),
   ]);
   await Promise.all([
     ...projects.filter((p) => p.clientId === clientId).map((p) => store.remove(KINDS.projects, p.id)),
@@ -334,10 +373,10 @@ export async function listProjects(
 ): Promise<ProjectWithMeta[]> {
   const store = await getStore();
   const [projects, clients, tasks, invoiceDocs] = await Promise.all([
-    store.list<Project>(KINDS.projects, userId),
-    store.list<Client>(KINDS.clients, userId),
-    store.list<Task>(KINDS.tasks, userId),
-    store.list<Invoice & { items?: InvoiceItem[] }>(KINDS.invoices, userId),
+    store.all<Project>(KINDS.projects),
+    store.all<Client>(KINDS.clients),
+    store.all<Task>(KINDS.tasks),
+    store.all<Invoice & { items?: InvoiceItem[] }>(KINDS.invoices),
   ]);
   const invoices = invoiceDocs.map(withTotals);
   const clientName = (clientId: string) =>
@@ -367,11 +406,11 @@ export async function getProject(
 ): Promise<ProjectWithMeta | null> {
   const store = await getStore();
   const project = await store.get<Project>(KINDS.projects, projectId);
-  if (!project || project.userId !== userId) return null;
+  if (!project) return null;
   const [client, tasks, invoiceDocs] = await Promise.all([
     store.get<Client>(KINDS.clients, project.clientId),
-    store.list<Task>(KINDS.tasks, userId),
-    store.list<Invoice & { items?: InvoiceItem[] }>(KINDS.invoices, userId),
+    store.all<Task>(KINDS.tasks),
+    store.all<Invoice & { items?: InvoiceItem[] }>(KINDS.invoices),
   ]);
   return {
     ...projectTotals(project, tasks, invoiceDocs.map(withTotals)),
@@ -448,8 +487,8 @@ export async function deleteProject(userId: string, projectId: string) {
   const project = await getProject(userId, projectId);
   if (!project) return;
   const [tasks, invoices] = await Promise.all([
-    store.list<Task>(KINDS.tasks, userId),
-    store.list<Invoice>(KINDS.invoices, userId),
+    store.all<Task>(KINDS.tasks),
+    store.all<Invoice>(KINDS.invoices),
   ]);
   await Promise.all([
     ...tasks.filter((t) => t.projectId === projectId).map((t) => store.remove(KINDS.tasks, t.id)),
@@ -483,9 +522,9 @@ export async function listTasks(
 ): Promise<TaskWithMeta[]> {
   const store = await getStore();
   const [tasks, clients, projects] = await Promise.all([
-    store.list<Task>(KINDS.tasks, userId),
-    store.list<Client>(KINDS.clients, userId),
-    store.list<Project>(KINDS.projects, userId),
+    store.all<Task>(KINDS.tasks),
+    store.all<Client>(KINDS.clients),
+    store.all<Project>(KINDS.projects),
   ]);
   const search = (opts.search ?? "").trim().toLowerCase();
 
@@ -515,7 +554,7 @@ export async function listTasks(
 export async function getTask(userId: string, taskId: string) {
   const store = await getStore();
   const task = await store.get<Task>(KINDS.tasks, taskId);
-  if (!task || task.userId !== userId) return null;
+  if (!task) return null;
   return task;
 }
 
@@ -650,9 +689,9 @@ export async function listInvoices(
 ): Promise<InvoiceWithMeta[]> {
   const store = await getStore();
   const [invoices, clients, projects] = await Promise.all([
-    store.list<Invoice & { items?: InvoiceItem[] }>(KINDS.invoices, userId),
-    store.list<Client>(KINDS.clients, userId),
-    store.list<Project>(KINDS.projects, userId),
+    store.all<Invoice & { items?: InvoiceItem[] }>(KINDS.invoices),
+    store.all<Client>(KINDS.clients),
+    store.all<Project>(KINDS.projects),
   ]);
   const search = (opts.search ?? "").trim().toLowerCase();
 
@@ -687,7 +726,7 @@ export async function getInvoice(
     KINDS.invoices,
     invoiceId,
   );
-  if (!invoice || invoice.userId !== userId) return null;
+  if (!invoice) return null;
   const [client, project] = await Promise.all([
     store.get<Client>(KINDS.clients, invoice.clientId),
     invoice.projectId
@@ -704,7 +743,7 @@ export async function getInvoice(
 
 export async function nextInvoiceNumber(userId: string) {
   const store = await getStore();
-  const invoices = await store.list<Invoice>(KINDS.invoices, userId);
+  const invoices = await store.all<Invoice>(KINDS.invoices);
   const year = new Date().getFullYear();
   const prefix = `INV-${year}-`;
   const highest = invoices
@@ -778,7 +817,7 @@ export async function updateInvoice(
     KINDS.invoices,
     invoiceId,
   );
-  if (!existing || existing.userId !== userId) return null;
+  if (!existing) return null;
   const updated = {
     ...existing,
     ...data,
@@ -804,7 +843,7 @@ export async function setInvoiceStatus(
 ) {
   const store = await getStore();
   const existing = await store.get<Invoice>(KINDS.invoices, invoiceId);
-  if (!existing || existing.userId !== userId) return null;
+  if (!existing) return null;
   const updated: Invoice = {
     ...existing,
     status,
@@ -825,7 +864,7 @@ export async function setInvoiceStatus(
 export async function deleteInvoice(userId: string, invoiceId: string) {
   const store = await getStore();
   const invoice = await store.get<Invoice>(KINDS.invoices, invoiceId);
-  if (!invoice || invoice.userId !== userId) return;
+  if (!invoice) return;
   await store.remove(KINDS.invoices, invoiceId);
   await logActivity({
     userId,
@@ -842,7 +881,7 @@ export async function deleteInvoice(userId: string, invoiceId: string) {
 
 export async function listNotes(userId: string, clientId: string) {
   const store = await getStore();
-  const notes = await store.list<Note>(KINDS.notes, userId);
+  const notes = await store.all<Note>(KINDS.notes);
   return notes
     .filter((n) => n.clientId === clientId)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -868,7 +907,7 @@ export async function createNote(
 export async function deleteNote(userId: string, noteId: string) {
   const store = await getStore();
   const note = await store.get<Note>(KINDS.notes, noteId);
-  if (!note || note.userId !== userId) return;
+  if (!note) return;
   await store.remove(KINDS.notes, noteId);
 }
 
@@ -879,10 +918,10 @@ export async function deleteNote(userId: string, noteId: string) {
 export async function getDashboard(userId: string) {
   const store = await getStore();
   const [clients, projects, tasks, invoiceDocs, activity] = await Promise.all([
-    store.list<Client>(KINDS.clients, userId),
-    store.list<Project>(KINDS.projects, userId),
-    store.list<Task>(KINDS.tasks, userId),
-    store.list<Invoice & { items?: InvoiceItem[] }>(KINDS.invoices, userId),
+    store.all<Client>(KINDS.clients),
+    store.all<Project>(KINDS.projects),
+    store.all<Task>(KINDS.tasks),
+    store.all<Invoice & { items?: InvoiceItem[] }>(KINDS.invoices),
     listActivity(userId, 8),
   ]);
 
@@ -970,4 +1009,499 @@ export async function getDashboard(userId: string) {
     projectsAtRisk,
     activity,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Roles                                                               */
+/* ------------------------------------------------------------------ */
+
+export async function listRoles(): Promise<Role[]> {
+  const store = await getStore();
+  const roles = await store.all<Role>(KINDS.roles);
+  const order = [
+    "super_admin",
+    "admin",
+    "sales_manager",
+    "sales_executive",
+    "finance_manager",
+    "project_manager",
+    "employee",
+  ];
+  return roles.sort((a, b) => {
+    const ai = order.indexOf(a.key);
+    const bi = order.indexOf(b.key);
+    if (ai !== -1 && bi !== -1) return ai - bi;
+    if (ai !== -1) return -1;
+    if (bi !== -1) return 1;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+export async function getRole(roleId: string) {
+  const store = await getStore();
+  return store.get<Role>(KINDS.roles, roleId);
+}
+
+export async function findRoleByKey(key: string) {
+  const roles = await listRoles();
+  return roles.find((role) => role.key === key) ?? null;
+}
+
+export async function createRole(
+  input: Pick<Role, "key" | "name" | "description" | "permissions">,
+) {
+  const store = await getStore();
+  const timestamp = now();
+  const role: Role = {
+    id: id(),
+    key: input.key,
+    name: input.name,
+    description: input.description,
+    permissions: input.permissions,
+    isSystem: false,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  await store.put(KINDS.roles, role);
+  return role;
+}
+
+export async function updateRole(
+  roleId: string,
+  patch: Partial<Pick<Role, "name" | "description" | "permissions">>,
+) {
+  const store = await getStore();
+  const role = await store.get<Role>(KINDS.roles, roleId);
+  if (!role) return null;
+  const updated: Role = { ...role, ...patch, updatedAt: now() };
+  await store.put(KINDS.roles, updated);
+  return updated;
+}
+
+export async function deleteRole(roleId: string) {
+  const role = await getRole(roleId);
+  if (!role || role.isSystem) return false;
+  const store = await getStore();
+  await store.remove(KINDS.roles, roleId);
+  return true;
+}
+
+/* ------------------------------------------------------------------ */
+/* Team / users                                                        */
+/* ------------------------------------------------------------------ */
+
+export async function listUsers(): Promise<UserWithRole[]> {
+  const store = await getStore();
+  const [users, roles] = await Promise.all([
+    store.all<UserDoc>(KINDS.users),
+    store.all<Role>(KINDS.roles),
+  ]);
+  return users
+    .map((user) => {
+      const role = roles.find((item) => item.id === user.roleId);
+      return {
+        ...safeUser(user),
+        roleName: role?.name ?? "Unassigned",
+        roleKey: role?.key ?? "none",
+        permissions: role?.permissions ?? [],
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function countUsers() {
+  return (await listUsers()).length;
+}
+
+export async function touchLastLogin(userId: string) {
+  const store = await getStore();
+  const user = await store.get<UserDoc>(KINDS.users, userId);
+  if (!user) return;
+  await store.put(KINDS.users, { ...user, lastLoginAt: now() });
+}
+
+/* ------------------------------------------------------------------ */
+/* Leads                                                               */
+/* ------------------------------------------------------------------ */
+
+export const LEAD_STATUSES: LeadStatus[] = [
+  "new",
+  "contacted",
+  "qualified",
+  "proposal",
+  "negotiation",
+  "converted",
+  "lost",
+];
+
+export async function listLeads(
+  opts: {
+    status?: string;
+    ownerId?: string;
+    search?: string;
+    priority?: string;
+  } = {},
+): Promise<Lead[]> {
+  const store = await getStore();
+  const [leads, users] = await Promise.all([
+    store.all<Lead>(KINDS.leads),
+    store.all<User>(KINDS.users),
+  ]);
+  const search = (opts.search ?? "").trim().toLowerCase();
+  return leads
+    .filter((lead) => (opts.status ? lead.status === opts.status : true))
+    .filter((lead) => (opts.ownerId ? lead.ownerId === opts.ownerId : true))
+    .filter((lead) => (opts.priority ? lead.priority === opts.priority : true))
+    .filter((lead) =>
+      search
+        ? `${lead.name} ${lead.company ?? ""} ${lead.email ?? ""} ${lead.source}`
+            .toLowerCase()
+            .includes(search)
+        : true,
+    )
+    .map((lead) => ({
+      ...lead,
+      ownerName:
+        users.find((user) => user.id === lead.ownerId)?.name ?? null,
+    }))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function getLead(leadId: string) {
+  const store = await getStore();
+  const lead = await store.get<Lead>(KINDS.leads, leadId);
+  if (!lead) return null;
+  const users = await store.all<User>(KINDS.users);
+  return {
+    ...lead,
+    ownerName: users.find((user) => user.id === lead.ownerId)?.name ?? null,
+  };
+}
+
+export async function createLead(
+  actorId: string,
+  data: Partial<Lead> & { name: string },
+) {
+  const store = await getStore();
+  const timestamp = now();
+  const lead: Lead = {
+    id: id(),
+    userId: actorId,
+    ownerId: data.ownerId ?? actorId,
+    ownerName: null,
+    name: data.name,
+    company: data.company ?? null,
+    email: data.email ?? null,
+    phone: data.phone ?? null,
+    website: data.website ?? null,
+    industry: data.industry ?? null,
+    source: data.source ?? "manual",
+    service: data.service ?? null,
+    valueCents: data.valueCents ?? 0,
+    priority: (data.priority as Priority) ?? "medium",
+    status: (data.status as LeadStatus) ?? "new",
+    followUpDate: data.followUpDate ?? null,
+    notes: data.notes ?? null,
+    lostReason: null,
+    convertedClientId: null,
+    convertedDealId: null,
+    convertedAt: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  await store.put(KINDS.leads, lead);
+  await logActivity({
+    userId: actorId,
+    entityType: "lead",
+    entityId: lead.id,
+    action: "created",
+    message: `Captured lead “${lead.name}”`,
+  });
+  return lead;
+}
+
+export async function updateLead(leadId: string, patch: Partial<Lead>) {
+  const store = await getStore();
+  const existing = await store.get<Lead>(KINDS.leads, leadId);
+  if (!existing) return null;
+  const updated: Lead = {
+    ...existing,
+    ...patch,
+    id: existing.id,
+    updatedAt: now(),
+  };
+  await store.put(KINDS.leads, updated);
+  if (patch.status && patch.status !== existing.status) {
+    await logActivity({
+      userId: existing.userId,
+      entityType: "lead",
+      entityId: leadId,
+      action: "status_changed",
+      message: `Lead “${updated.name}” moved to ${patch.status}`,
+    });
+  }
+  return updated;
+}
+
+export async function deleteLead(leadId: string) {
+  const store = await getStore();
+  await store.remove(KINDS.leads, leadId);
+}
+
+/**
+ * Converts a qualified lead into a client (and optionally a deal) without
+ * duplicating data. Idempotent: an already converted lead is returned as-is.
+ */
+export async function convertLead(
+  actorId: string,
+  leadId: string,
+  options: { createDeal?: boolean; dealValueCents?: number } = {},
+) {
+  const store = await getStore();
+  const lead = await store.get<Lead>(KINDS.leads, leadId);
+  if (!lead) return null;
+  if (lead.convertedClientId) {
+    const existing = await store.get<Client>(KINDS.clients, lead.convertedClientId);
+    return { client: existing, deal: null, alreadyConverted: true as const };
+  }
+
+  const client = await createClient(actorId, {
+    name: lead.name,
+    company: lead.company,
+    email: lead.email,
+    phone: lead.phone,
+    website: lead.website,
+    status: "active",
+    tags: lead.source ? `lead,${lead.source}` : "lead",
+    notes: lead.notes ? `Converted from lead. ${lead.notes}` : "Converted from lead.",
+  });
+
+  let deal: Deal | null = null;
+  if (options.createDeal !== false) {
+    deal = await createDeal(actorId, {
+      name: `${lead.company ?? lead.name} — ${lead.service ?? "New engagement"}`,
+      clientId: client.id,
+      leadId: lead.id,
+      ownerId: lead.ownerId ?? actorId,
+      valueCents: options.dealValueCents ?? lead.valueCents,
+      stage: "qualification",
+      source: lead.source,
+      notes: lead.notes,
+    });
+  }
+
+  await updateLead(leadId, {
+    status: "converted",
+    convertedClientId: client.id,
+    convertedDealId: deal?.id ?? null,
+    convertedAt: now(),
+  });
+  await logActivity({
+    userId: actorId,
+    entityType: "lead",
+    entityId: leadId,
+    action: "converted",
+    message: `Converted lead “${lead.name}” into a client`,
+  });
+
+  return { client, deal, alreadyConverted: false as const };
+}
+
+/* ------------------------------------------------------------------ */
+/* Deals                                                               */
+/* ------------------------------------------------------------------ */
+
+export const DEAL_STAGES: DealStage[] = [
+  "prospecting",
+  "qualification",
+  "needs_analysis",
+  "proposal",
+  "negotiation",
+  "won",
+  "lost",
+];
+
+export async function listDeals(
+  opts: { stage?: string; ownerId?: string; search?: string } = {},
+): Promise<DealWithMeta[]> {
+  const store = await getStore();
+  const [deals, clients, users] = await Promise.all([
+    store.all<Deal>(KINDS.deals),
+    store.all<Client>(KINDS.clients),
+    store.all<User>(KINDS.users),
+  ]);
+  const search = (opts.search ?? "").trim().toLowerCase();
+  return deals
+    .filter((deal) => (opts.stage ? deal.stage === opts.stage : true))
+    .filter((deal) => (opts.ownerId ? deal.ownerId === opts.ownerId : true))
+    .filter((deal) => {
+      if (!search) return true;
+      const client = clients.find((item) => item.id === deal.clientId);
+      return `${deal.name} ${client?.name ?? ""} ${client?.company ?? ""}`
+        .toLowerCase()
+        .includes(search);
+    })
+    .map((deal) => {
+      const client = clients.find((item) => item.id === deal.clientId);
+      return {
+        ...deal,
+        clientName: client?.name ?? "No client",
+        clientCompany: client?.company ?? null,
+        ownerName: users.find((user) => user.id === deal.ownerId)?.name ?? null,
+      };
+    })
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function getDeal(dealId: string) {
+  const store = await getStore();
+  const deal = await store.get<Deal>(KINDS.deals, dealId);
+  if (!deal) return null;
+  const [clients, users] = await Promise.all([
+    store.all<Client>(KINDS.clients),
+    store.all<User>(KINDS.users),
+  ]);
+  const client = clients.find((item) => item.id === deal.clientId);
+  return {
+    ...deal,
+    clientName: client?.name ?? "No client",
+    clientCompany: client?.company ?? null,
+    ownerName: users.find((user) => user.id === deal.ownerId)?.name ?? null,
+  } as DealWithMeta;
+}
+
+export async function createDeal(
+  actorId: string,
+  data: Partial<Deal> & { name: string },
+) {
+  const store = await getStore();
+  const timestamp = now();
+  const deal: Deal = {
+    id: id(),
+    userId: actorId,
+    clientId: data.clientId ?? null,
+    leadId: data.leadId ?? null,
+    ownerId: data.ownerId ?? actorId,
+    ownerName: null,
+    name: data.name,
+    valueCents: data.valueCents ?? 0,
+    probability: data.probability ?? 20,
+    stage: (data.stage as DealStage) ?? "prospecting",
+    expectedCloseDate: data.expectedCloseDate ?? null,
+    source: data.source ?? null,
+    competitor: data.competitor ?? null,
+    notes: data.notes ?? null,
+    lostReason: null,
+    closedAt: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  await store.put(KINDS.deals, deal);
+  await logActivity({
+    userId: actorId,
+    entityType: "deal",
+    entityId: deal.id,
+    action: "created",
+    message: `Created deal “${deal.name}”`,
+  });
+  return deal;
+}
+
+export async function updateDeal(dealId: string, patch: Partial<Deal>) {
+  const store = await getStore();
+  const existing = await store.get<Deal>(KINDS.deals, dealId);
+  if (!existing) return null;
+  const stage = (patch.stage as DealStage) ?? existing.stage;
+  const updated: Deal = {
+    ...existing,
+    ...patch,
+    id: existing.id,
+    stage,
+    probability:
+      stage === "won" ? 100 : stage === "lost" ? 0 : (patch.probability ?? existing.probability),
+    closedAt: stage === "won" || stage === "lost" ? existing.closedAt ?? now() : null,
+    updatedAt: now(),
+  };
+  await store.put(KINDS.deals, updated);
+  if (stage !== existing.stage) {
+    await logActivity({
+      userId: existing.userId,
+      entityType: "deal",
+      entityId: dealId,
+      action: "status_changed",
+      message: `Deal “${updated.name}” moved to ${stage.replace("_", " ")}`,
+    });
+  }
+  return updated;
+}
+
+export async function deleteDeal(dealId: string) {
+  const store = await getStore();
+  await store.remove(KINDS.deals, dealId);
+}
+
+export async function pipelineSummary() {
+  const deals = await listDeals();
+  const open = deals.filter((deal) => !["won", "lost"].includes(deal.stage));
+  const won = deals.filter((deal) => deal.stage === "won");
+  const lost = deals.filter((deal) => deal.stage === "lost");
+  return {
+    deals,
+    openCount: open.length,
+    pipelineCents: open.reduce((sum, deal) => sum + deal.valueCents, 0),
+    weightedCents: open.reduce(
+      (sum, deal) => sum + Math.round((deal.valueCents * deal.probability) / 100),
+      0,
+    ),
+    wonCents: won.reduce((sum, deal) => sum + deal.valueCents, 0),
+    wonCount: won.length,
+    lostCount: lost.length,
+    conversionRate:
+      won.length + lost.length > 0
+        ? Math.round((won.length / (won.length + lost.length)) * 100)
+        : 0,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Audit log                                                           */
+/* ------------------------------------------------------------------ */
+
+export async function logAudit(input: {
+  userId: string;
+  userName: string;
+  module: string;
+  action: string;
+  recordId?: string | null;
+  message: string;
+}) {
+  const store = await getStore();
+  const entry: AuditLog = {
+    id: id(),
+    userId: input.userId,
+    userName: input.userName,
+    module: input.module,
+    action: input.action,
+    recordId: input.recordId ?? null,
+    message: input.message,
+    createdAt: now(),
+  };
+  await store.put(KINDS.auditLogs, entry);
+}
+
+export async function listAuditLogs(opts: { module?: string; search?: string } = {}) {
+  const store = await getStore();
+  const logs = await store.all<AuditLog>(KINDS.auditLogs);
+  const search = (opts.search ?? "").trim().toLowerCase();
+  return logs
+    .filter((log) => (opts.module ? log.module === opts.module : true))
+    .filter((log) =>
+      search
+        ? `${log.message} ${log.userName} ${log.action}`
+            .toLowerCase()
+            .includes(search)
+        : true,
+    )
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 300);
 }

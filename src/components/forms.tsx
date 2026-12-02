@@ -63,11 +63,13 @@ export function InlineSelect({
   defaultValue,
   options,
   className,
+  compact,
 }: {
   name: string;
   defaultValue: string;
   options: Array<{ value: string; label: string }>;
   className?: string;
+  compact?: boolean;
 }) {
   return (
     <select
@@ -76,6 +78,7 @@ export function InlineSelect({
       data-autosubmit
       className={cn(
         "cursor-pointer rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 outline-none hover:border-slate-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-100",
+        compact && "max-w-[112px] truncate",
         className,
       )}
     >

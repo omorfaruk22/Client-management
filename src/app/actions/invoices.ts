@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { logAudit } from "@/lib/repo";
 import {
   createInvoice,
   deleteInvoice,
@@ -41,7 +42,7 @@ function readItems(form: FormData): InvoiceItem[] {
 }
 
 export async function createInvoiceAction(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePermission("invoices.write");
   const clientId = String(form.get("clientId") ?? "");
   if (!clientId) redirect("/invoices/new?error=client");
 
@@ -60,12 +61,20 @@ export async function createInvoiceAction(form: FormData) {
       ? items
       : [{ description: "Services", quantity: 1, unitPriceCents: 0 }],
   });
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "invoices",
+    action: "create",
+    recordId: invoice.id,
+    message: `Created invoice ${invoice.number}`,
+  });
   revalidate();
   redirect(`/invoices/${invoice.id}`);
 }
 
 export async function updateInvoiceAction(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePermission("invoices.write");
   const invoiceId = String(form.get("id") ?? "");
   const status = String(form.get("status") ?? "draft") as InvoiceStatus;
   const items = readItems(form);
@@ -81,12 +90,20 @@ export async function updateInvoiceAction(form: FormData) {
     status: STATUSES.includes(status) ? status : "draft",
     items: items.map((item) => ({ ...item, invoiceId })),
   });
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "invoices",
+    action: "update",
+    recordId: invoiceId,
+    message: `Updated invoice ${str(form, "number") ?? invoiceId}`,
+  });
   revalidate();
   redirect(`/invoices/${invoiceId}`);
 }
 
 export async function setInvoiceStatusAction(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePermission("invoices.write");
   const invoiceId = String(form.get("id") ?? "");
   const status = String(form.get("status") ?? "draft") as InvoiceStatus;
   await setInvoiceStatus(
@@ -94,12 +111,29 @@ export async function setInvoiceStatusAction(form: FormData) {
     invoiceId,
     STATUSES.includes(status) ? status : "draft",
   );
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "invoices",
+    action: "status",
+    recordId: invoiceId,
+    message: `Invoice marked ${status}`,
+  });
   revalidate();
 }
 
 export async function deleteInvoiceAction(form: FormData) {
-  const user = await requireUser();
-  await deleteInvoice(user.id, String(form.get("id") ?? ""));
+  const user = await requirePermission("invoices.write");
+  const invoiceId = String(form.get("id") ?? "");
+  await deleteInvoice(user.id, invoiceId);
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "invoices",
+    action: "delete",
+    recordId: invoiceId,
+    message: "Deleted an invoice",
+  });
   revalidate();
   redirect("/invoices");
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CalendarClock, FolderKanban, Plus, Users } from "lucide-react";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { clientOptions, listProjects } from "@/lib/repo";
 import {
   cn,
@@ -29,7 +29,7 @@ export default async function ProjectsPage({
 }: {
   searchParams: Promise<{ q?: string; status?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requirePermission("projects.read");
   const params = await searchParams;
   const [projects, clients] = await Promise.all([
     listProjects(user.id, { search: params.q, status: params.status }),

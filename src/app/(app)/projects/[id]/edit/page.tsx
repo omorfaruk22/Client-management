@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { updateProjectAction } from "@/app/actions/projects";
 import { ProjectForm } from "@/components/ProjectForm";
 import { PageHeader } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { clientOptions, getProject } from "@/lib/repo";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export default async function EditProjectPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requirePermission("projects.write");
   const { id } = await params;
   const [project, clients] = await Promise.all([
     getProject(user.id, id),

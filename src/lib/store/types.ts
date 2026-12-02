@@ -19,6 +19,10 @@ export const KINDS = {
   invoices: "invoices",
   notes: "notes",
   activity: "activity",
+  roles: "roles",
+  leads: "leads",
+  deals: "deals",
+  auditLogs: "auditLogs",
 } as const;
 
 export type Kind = (typeof KINDS)[keyof typeof KINDS];

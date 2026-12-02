@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { updateClientAction } from "@/app/actions/clients";
 import { ClientForm } from "@/components/ClientForm";
 import { PageHeader } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { getClient } from "@/lib/repo";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export default async function EditClientPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requirePermission("clients.write");
   const { id } = await params;
   const client = await getClient(user.id, id);
   if (!client) notFound();

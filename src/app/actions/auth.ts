@@ -4,11 +4,18 @@ import { redirect } from "next/navigation";
 import {
   createSessionToken,
   hashPassword,
+  markLogin,
   setSessionCookie,
   verifyPassword,
 } from "@/lib/auth";
-import { createUser, findUserByEmail } from "@/lib/repo";
-import { DEMO_EMAIL, ensureDemoData } from "@/lib/seed";
+import {
+  countUsers,
+  createUser,
+  findUserByEmail,
+  findRoleByKey,
+  logAudit,
+} from "@/lib/repo";
+import { DEMO_EMAIL, ensureDemoData, ensureSystemRoles } from "@/lib/seed";
 
 export type AuthState = { error?: string } | null;
 
@@ -38,6 +45,15 @@ export async function loginAction(
     return { error: "Those credentials don't match our records." };
   }
 
+  await markLogin(user.id);
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "auth",
+    action: "login",
+    recordId: user.id,
+    message: `${user.name} signed in`,
+  });
   await setSessionCookie(await createSessionToken(user.id));
   redirect("/");
 }
@@ -60,11 +76,26 @@ export async function registerAction(
     return { error: "An account with this email already exists." };
   }
 
+  // First account owns the workspace; everyone else starts as an employee.
+  await ensureSystemRoles();
+  const isFirstUser = (await countUsers()) === 0;
+  const role = await findRoleByKey(isFirstUser ? "super_admin" : "employee");
+
   const user = await createUser({
     name,
     email,
     passwordHash: await hashPassword(password),
     company: company || null,
+    roleId: role?.id ?? null,
+  });
+
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "auth",
+    action: "register",
+    recordId: user.id,
+    message: `${user.name} created an account`,
   });
 
   await setSessionCookie(await createSessionToken(user.id));

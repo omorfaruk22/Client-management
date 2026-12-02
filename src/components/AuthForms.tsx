@@ -79,8 +79,15 @@ export function LoginForm({ dbWarning = false }: { dbWarning?: boolean }) {
         <p className="font-semibold text-slate-700">Demo workspace</p>
         <p className="mt-1">
           <span className="font-mono">demo@clientdesk.app</span> ·{" "}
-          <span className="font-mono">demo1234</span> — prefilled above, loaded
-          with sample clients, projects and invoices.
+          <span className="font-mono">demo1234</span> — Super Admin, prefilled
+          above with sample clients, leads, deals and invoices.
+        </p>
+        <p className="mt-2 leading-relaxed">
+          Other roles (same password):{" "}
+          <span className="font-mono">sales@clientdesk.app</span> (Sales Manager),{" "}
+          <span className="font-mono">finance@clientdesk.app</span> (Finance),{" "}
+          <span className="font-mono">pm@clientdesk.app</span> (Projects),{" "}
+          <span className="font-mono">agent@clientdesk.app</span> (Sales Executive).
         </p>
       </div>
 

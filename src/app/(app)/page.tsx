@@ -8,12 +8,14 @@ import {
   FileText,
   FolderKanban,
   Plus,
+  Sparkles,
+  TrendingUp,
   Users,
   Wallet,
   Activity as ActivityIcon,
 } from "lucide-react";
 import { requireUser } from "@/lib/auth";
-import { getDashboard } from "@/lib/repo";
+import { getDashboard, listLeads, pipelineSummary } from "@/lib/repo";
 import {
   cn,
   formatCompactMoney,
@@ -45,10 +47,22 @@ const activityIcon: Record<string, typeof Users> = {
   task: CheckSquare,
 };
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ denied?: string }>;
+}) {
   const user = await requireUser();
-  const { stats, months, upcoming, attentionInvoices, projectsAtRisk, activity } =
-    await getDashboard(user.id);
+  const params = await searchParams;
+  const [{ stats, months, upcoming, attentionInvoices, projectsAtRisk, activity }, pipeline, leads] =
+    await Promise.all([getDashboard(user.id), pipelineSummary(), listLeads()]);
+
+  const openLeads = leads.filter(
+    (lead) => !["converted", "lost"].includes(lead.status),
+  );
+  const qualifiedLeads = leads.filter((lead) =>
+    ["qualified", "proposal", "negotiation"].includes(lead.status),
+  ).length;
 
   const currency = user.currency;
   const maxRevenue = Math.max(...months.map((m) => m.cents), 1);
@@ -78,6 +92,13 @@ export default async function DashboardPage() {
           </>
         }
       />
+
+      {params.denied ? (
+        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Your role does not include permission for that action. Ask an admin to update it
+          under <Link href="/roles" className="font-semibold underline">Roles</Link>.
+        </div>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -114,6 +135,40 @@ export default async function DashboardPage() {
           icon={<Wallet className="h-5 w-5" />}
           href="/invoices"
           tone="amber"
+        />
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Open leads"
+          value={String(openLeads.length)}
+          hint={`${qualifiedLeads} qualified or further`}
+          icon={<TrendingUp className="h-5 w-5" />}
+          href="/leads"
+          tone="sky"
+        />
+        <StatCard
+          label="Pipeline"
+          value={formatCompactMoney(pipeline.pipelineCents, currency)}
+          hint={`${pipeline.openCount} open deals`}
+          icon={<Sparkles className="h-5 w-5" />}
+          href="/deals"
+        />
+        <StatCard
+          label="Weighted forecast"
+          value={formatCompactMoney(pipeline.weightedCents, currency)}
+          hint="Value × probability"
+          icon={<Wallet className="h-5 w-5" />}
+          href="/deals"
+          tone="brand"
+        />
+        <StatCard
+          label="Win rate"
+          value={`${pipeline.conversionRate}%`}
+          hint={`${pipeline.wonCount} won · ${pipeline.lostCount} lost`}
+          icon={<ArrowUpRight className="h-5 w-5" />}
+          href="/deals"
+          tone="emerald"
         />
       </div>
 

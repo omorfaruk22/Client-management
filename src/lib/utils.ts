@@ -240,3 +240,23 @@ export function statusTone(map: Record<string, Tone>, key: string): Tone {
     }
   );
 }
+
+export const leadStatusTone: Record<string, Tone> = {
+  new: { label: "New", className: "bg-slate-100 text-slate-600 ring-slate-200", dot: "bg-slate-400" },
+  contacted: { label: "Contacted", className: "bg-sky-50 text-sky-700 ring-sky-200", dot: "bg-sky-500" },
+  qualified: { label: "Qualified", className: "bg-brand-50 text-brand-700 ring-brand-200", dot: "bg-brand-500" },
+  proposal: { label: "Proposal sent", className: "bg-violet-50 text-violet-700 ring-violet-200", dot: "bg-violet-500" },
+  negotiation: { label: "Negotiation", className: "bg-amber-50 text-amber-700 ring-amber-200", dot: "bg-amber-500" },
+  converted: { label: "Converted", className: "bg-emerald-50 text-emerald-700 ring-emerald-200", dot: "bg-emerald-500" },
+  lost: { label: "Lost", className: "bg-rose-50 text-rose-700 ring-rose-200", dot: "bg-rose-500" },
+};
+
+export const dealStageTone: Record<string, Tone> = {
+  prospecting: { label: "Prospecting", className: "bg-slate-100 text-slate-600 ring-slate-200", dot: "bg-slate-400" },
+  qualification: { label: "Qualification", className: "bg-sky-50 text-sky-700 ring-sky-200", dot: "bg-sky-500" },
+  needs_analysis: { label: "Needs analysis", className: "bg-cyan-50 text-cyan-700 ring-cyan-200", dot: "bg-cyan-500" },
+  proposal: { label: "Proposal", className: "bg-violet-50 text-violet-700 ring-violet-200", dot: "bg-violet-500" },
+  negotiation: { label: "Negotiation", className: "bg-amber-50 text-amber-700 ring-amber-200", dot: "bg-amber-500" },
+  won: { label: "Won", className: "bg-emerald-50 text-emerald-700 ring-emerald-200", dot: "bg-emerald-500" },
+  lost: { label: "Lost", className: "bg-rose-50 text-rose-700 ring-rose-200", dot: "bg-rose-500" },
+};

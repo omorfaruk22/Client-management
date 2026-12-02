@@ -1,10 +1,31 @@
+export type Role = {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  permissions: string[];
+  isSystem: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type User = {
   id: string;
   name: string;
   email: string;
   company: string | null;
   currency: string;
+  roleId: string | null;
+  department: string | null;
+  status: "active" | "inactive";
+  lastLoginAt: string | null;
   createdAt: string;
+};
+
+export type UserWithRole = User & {
+  roleName: string;
+  roleKey: string;
+  permissions: string[];
 };
 
 export type ClientStatus = "lead" | "active" | "inactive" | "archived";
@@ -147,4 +168,91 @@ export type DashboardStats = {
   paidCents: number;
   outstandingCents: number;
   draftCount: number;
+};
+
+/* ------------------------------------------------------------------ */
+/* CRM: leads & deals                                                  */
+/* ------------------------------------------------------------------ */
+
+export type LeadStatus =
+  | "new"
+  | "contacted"
+  | "qualified"
+  | "proposal"
+  | "negotiation"
+  | "converted"
+  | "lost";
+
+export type Priority = "low" | "medium" | "high";
+
+export type Lead = {
+  id: string;
+  userId: string;
+  ownerId: string | null;
+  ownerName: string | null;
+  name: string;
+  company: string | null;
+  email: string | null;
+  phone: string | null;
+  website: string | null;
+  industry: string | null;
+  source: string;
+  service: string | null;
+  valueCents: number;
+  priority: Priority;
+  status: LeadStatus;
+  followUpDate: string | null;
+  notes: string | null;
+  lostReason: string | null;
+  convertedClientId: string | null;
+  convertedDealId: string | null;
+  convertedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DealStage =
+  | "prospecting"
+  | "qualification"
+  | "needs_analysis"
+  | "proposal"
+  | "negotiation"
+  | "won"
+  | "lost";
+
+export type Deal = {
+  id: string;
+  userId: string;
+  clientId: string | null;
+  leadId: string | null;
+  ownerId: string | null;
+  ownerName: string | null;
+  name: string;
+  valueCents: number;
+  probability: number;
+  stage: DealStage;
+  expectedCloseDate: string | null;
+  source: string | null;
+  competitor: string | null;
+  notes: string | null;
+  lostReason: string | null;
+  closedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DealWithMeta = Deal & {
+  clientName: string;
+  clientCompany: string | null;
+};
+
+export type AuditLog = {
+  id: string;
+  userId: string;
+  userName: string;
+  module: string;
+  action: string;
+  recordId: string | null;
+  message: string;
+  createdAt: string;
 };

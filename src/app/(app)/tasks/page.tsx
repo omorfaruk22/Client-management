@@ -8,7 +8,7 @@ import {
 import { AutoForm, InlineSelect, SearchBox } from "@/components/forms";
 import { TaskQuickAdd } from "@/components/TaskQuickAdd";
 import { Badge, PageHeader, ProgressBar } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { clientOptions, listTasks } from "@/lib/repo";
 import {
   cn,
@@ -31,7 +31,7 @@ export default async function TasksPage({
 }: {
   searchParams: Promise<{ q?: string; priority?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requirePermission("tasks.read");
   const params = await searchParams;
 
   const [tasks, clients] = await Promise.all([

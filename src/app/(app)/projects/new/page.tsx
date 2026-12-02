@@ -3,7 +3,7 @@ import { ArrowLeft, Users } from "lucide-react";
 import { createProjectAction } from "@/app/actions/projects";
 import { ProjectForm } from "@/components/ProjectForm";
 import { EmptyState, PageHeader } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { clientOptions } from "@/lib/repo";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export default async function NewProjectPage({
 }: {
   searchParams: Promise<{ clientId?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requirePermission("projects.write");
   const [clients, params] = await Promise.all([
     clientOptions(user.id),
     searchParams,

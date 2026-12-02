@@ -12,26 +12,37 @@ import {
   Menu,
   Plus,
   Settings,
+  ShieldCheck,
   Sparkles,
+  TrendingUp,
+  UserCog,
   Users,
   X,
 } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
-import type { User } from "@/lib/types";
+import { can } from "@/lib/permissions";
+import type { UserWithRole } from "@/lib/types";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/clients", label: "Clients", icon: Users },
-  { href: "/projects", label: "Projects", icon: FolderKanban },
-  { href: "/tasks", label: "Tasks", icon: CheckSquare },
-  { href: "/invoices", label: "Invoices", icon: FileText },
+  { href: "/clients", label: "Clients", icon: Users, permission: "clients.read" },
+  { href: "/leads", label: "Leads", icon: TrendingUp, permission: "leads.read" },
+  { href: "/deals", label: "Deals", icon: Sparkles, permission: "deals.read" },
+  { href: "/projects", label: "Projects", icon: FolderKanban, permission: "projects.read" },
+  { href: "/tasks", label: "Tasks", icon: CheckSquare, permission: "tasks.read" },
+  { href: "/invoices", label: "Invoices", icon: FileText, permission: "invoices.read" },
+];
+
+const ORG_NAV = [
+  { href: "/team", label: "Team", icon: UserCog, permission: "users.read" },
+  { href: "/roles", label: "Roles", icon: ShieldCheck, permission: "roles.read" },
 ];
 
 export function AppShell({
   user,
   children,
 }: {
-  user: User;
+  user: UserWithRole;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -60,7 +71,7 @@ export function AppShell({
         <p className="px-3 pt-2 pb-1 text-[10px] font-semibold tracking-widest text-slate-400 uppercase">
           Workspace
         </p>
-        {NAV.map((item) => {
+        {NAV.filter((item) => !item.permission || can(user.permissions, item.permission)).map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);
           return (
@@ -83,6 +94,38 @@ export function AppShell({
                   active
                     ? "text-brand-600"
                     : "text-slate-400 group-hover:text-slate-600",
+                )}
+              />
+              {item.label}
+            </Link>
+          );
+        })}
+        {ORG_NAV.some((item) => !item.permission || can(user.permissions, item.permission)) ? (
+          <p className="px-3 pt-4 pb-1 text-[10px] font-semibold tracking-widest text-slate-400 uppercase">
+            Organisation
+          </p>
+        ) : null}
+        {ORG_NAV.filter((item) => !item.permission || can(user.permissions, item.permission)).map((item) => {
+          const Icon = item.icon;
+          const active = isActive(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={cn(
+                "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
+                active
+                  ? "bg-brand-50 text-brand-700"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900",
+              )}
+            >
+              {active ? (
+                <span className="absolute top-1/2 left-0 h-5 w-1 -translate-y-1/2 rounded-r-full bg-brand-500" />
+              ) : null}
+              <Icon
+                className={cn(
+                  "h-[18px] w-[18px]",
+                  active ? "text-brand-600" : "text-slate-400 group-hover:text-slate-600",
                 )}
               />
               {item.label}
@@ -143,7 +186,7 @@ export function AppShell({
             <p className="truncate text-sm font-medium text-slate-800">
               {user.name}
             </p>
-            <p className="truncate text-[11px] text-slate-500">{user.email}</p>
+            <p className="truncate text-[11px] text-slate-500">{user.roleName}</p>
           </div>
           <a
             href="/logout"

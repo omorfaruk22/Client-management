@@ -3,7 +3,7 @@ import { ArrowLeft, Users } from "lucide-react";
 import { createInvoiceAction } from "@/app/actions/invoices";
 import { InvoiceForm } from "@/components/InvoiceForm";
 import { EmptyState, PageHeader } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { clientOptions, listProjects, nextInvoiceNumber } from "@/lib/repo";
 import { addDaysISO, todayISO } from "@/lib/utils";
 
@@ -14,7 +14,7 @@ export default async function NewInvoicePage({
 }: {
   searchParams: Promise<{ clientId?: string; projectId?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requirePermission("invoices.write");
   const [clients, projects, number, params] = await Promise.all([
     clientOptions(user.id),
     listProjects(user.id),
