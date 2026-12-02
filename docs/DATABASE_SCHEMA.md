@@ -43,3 +43,14 @@ The domain `id` is stored as `_id` (string) and restored on read.
 - `quotation.status = accepted` is set automatically when it is converted to an invoice;
   a quotation converts at most once (`convertedInvoiceId` guard).
 - `ticket.slaDueAt = createdAt + SLA(priority)`: high 4h, medium 24h, low 72h.
+
+## Campaigns and multi-channel messages
+
+| Collection | Purpose |
+| --- | --- |
+| `campaigns` | One row per campaign: `channel` (email/sms/whatsapp), `audience` (clients/active-clients/leads), copy, status and counters (`recipientCount`, `queuedCount`, `sentCount`, `failedCount`). |
+| `messages` | The delivery log: one row per recipient with `status` (`queued`→`sent`/`failed`), provider name, provider message id, error text and `sentAt`. |
+
+Messages are written **before** the provider is called. If a channel has no
+credentials the row simply stays `queued` — nothing is ever recorded as sent that
+was not handed to a provider.

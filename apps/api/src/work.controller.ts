@@ -2,6 +2,8 @@ import { Controller, Get, Query } from "@nestjs/common";
 import { Require } from "./auth";
 import {
   listAutomationRuns,
+  listCampaigns,
+  listChannelMessages,
   listDeals,
   listLeads,
   listProjects,
@@ -45,5 +47,23 @@ export class WorkController {
   @Require("automation.read")
   async runs() {
     return { data: await listAutomationRuns(50) };
+  }
+
+  /** Campaigns and their per-recipient delivery log. */
+  @Get("campaigns")
+  @Require("campaigns.read")
+  async campaigns() {
+    const rows = await listCampaigns();
+    return { data: rows, count: rows.length };
+  }
+
+  @Get("messages")
+  @Require("campaigns.read")
+  async messages(@Query("channel") channel?: string) {
+    const rows = await listChannelMessages({
+      channel: channel === "sms" || channel === "whatsapp" || channel === "email" ? channel : undefined,
+      limit: 50,
+    });
+    return { data: rows, count: rows.length };
   }
 }

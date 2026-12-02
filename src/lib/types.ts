@@ -589,3 +589,49 @@ export type PasswordReset = {
   usedAt: string | null;
   createdAt: string;
 };
+
+/* ------------------------------------------------------------------ */
+/* Campaigns & multi-channel messages                                  */
+/* ------------------------------------------------------------------ */
+
+export type Channel = "email" | "sms" | "whatsapp";
+
+export type ChannelMessageStatus = "queued" | "sent" | "failed";
+
+export type ChannelMessage = {
+  id: string;
+  userId: string;
+  campaignId: string | null;
+  channel: Channel;
+  to: string;
+  subject: string | null;
+  body: string;
+  status: ChannelMessageStatus;
+  provider: string | null;
+  providerId: string | null;
+  error: string | null;
+  sentAt: string | null;
+  createdAt: string;
+};
+
+export type CampaignStatus = "draft" | "sending" | "sent" | "failed";
+
+export type CampaignAudience = "clients" | "active-clients" | "leads";
+
+export type Campaign = {
+  id: string;
+  userId: string;
+  name: string;
+  channel: Channel;
+  audience: CampaignAudience;
+  subject: string | null;
+  body: string;
+  status: CampaignStatus;
+  recipientCount: number;
+  queuedCount: number;
+  sentCount: number;
+  failedCount: number;
+  createdAt: string;
+  updatedAt: string;
+  sentAt: string | null;
+};

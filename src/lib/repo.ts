@@ -6,6 +6,10 @@ import { signWebhook } from "./signing";
 import type {
   Activity,
   Attachment,
+  Campaign,
+  CampaignAudience,
+  Channel,
+  ChannelMessage,
   EmailMessage,
   PasswordReset,
   Webhook,
@@ -3293,4 +3297,135 @@ export async function consumePasswordReset(token: string) {
   if (!reset) return null;
   await store.put(KINDS.passwordResets, { ...reset, usedAt: now() });
   return reset;
+}
+
+/* ------------------------------------------------------------------ */
+/* Campaigns & multi-channel messages                                  */
+/* ------------------------------------------------------------------ */
+
+export async function createChannelMessage(input: {
+  userId: string;
+  channel: Channel;
+  to: string;
+  body: string;
+  subject?: string | null;
+  campaignId?: string | null;
+}): Promise<ChannelMessage> {
+  const store = await getStore();
+  const message: ChannelMessage = {
+    id: id(),
+    userId: input.userId,
+    campaignId: input.campaignId ?? null,
+    channel: input.channel,
+    to: input.to,
+    subject: input.subject ?? null,
+    body: input.body,
+    status: "queued",
+    provider: null,
+    providerId: null,
+    error: null,
+    sentAt: null,
+    createdAt: now(),
+  };
+  await store.put(KINDS.messages, message);
+  return message;
+}
+
+export async function updateChannelMessage(
+  messageId: string,
+  patch: Partial<
+    Pick<ChannelMessage, "status" | "provider" | "providerId" | "error" | "sentAt">
+  >,
+): Promise<ChannelMessage | null> {
+  const store = await getStore();
+  const message = await store.get<ChannelMessage>(KINDS.messages, messageId);
+  if (!message) return null;
+  const next = { ...message, ...patch };
+  await store.put(KINDS.messages, next);
+  return next;
+}
+
+export async function listChannelMessages(
+  options: { campaignId?: string; channel?: Channel; limit?: number } = {},
+): Promise<ChannelMessage[]> {
+  const store = await getStore();
+  const rows = await store.all<ChannelMessage>(KINDS.messages);
+  return rows
+    .filter((row) => (options.campaignId ? row.campaignId === options.campaignId : true))
+    .filter((row) => (options.channel ? row.channel === options.channel : true))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, options.limit ?? 40);
+}
+
+export async function createCampaign(input: {
+  userId: string;
+  name: string;
+  channel: Channel;
+  audience: CampaignAudience;
+  subject?: string | null;
+  body: string;
+}): Promise<Campaign> {
+  const store = await getStore();
+  const stamp = now();
+  const campaign: Campaign = {
+    id: id(),
+    userId: input.userId,
+    name: input.name,
+    channel: input.channel,
+    audience: input.audience,
+    subject: input.subject ?? null,
+    body: input.body,
+    status: "draft",
+    recipientCount: 0,
+    queuedCount: 0,
+    sentCount: 0,
+    failedCount: 0,
+    createdAt: stamp,
+    updatedAt: stamp,
+    sentAt: null,
+  };
+  await store.put(KINDS.campaigns, campaign);
+  return campaign;
+}
+
+export async function listCampaigns(): Promise<Campaign[]> {
+  const store = await getStore();
+  const rows = await store.all<Campaign>(KINDS.campaigns);
+  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function getCampaign(campaignId: string): Promise<Campaign | null> {
+  const store = await getStore();
+  return store.get<Campaign>(KINDS.campaigns, campaignId);
+}
+
+export async function updateCampaign(
+  campaignId: string,
+  patch: Partial<
+    Pick<
+      Campaign,
+      | "status"
+      | "recipientCount"
+      | "queuedCount"
+      | "sentCount"
+      | "failedCount"
+      | "sentAt"
+    >
+  >,
+): Promise<Campaign | null> {
+  const store = await getStore();
+  const campaign = await store.get<Campaign>(KINDS.campaigns, campaignId);
+  if (!campaign) return null;
+  const next = { ...campaign, ...patch, updatedAt: now() };
+  await store.put(KINDS.campaigns, next);
+  return next;
+}
+
+export async function deleteCampaign(campaignId: string) {
+  const store = await getStore();
+  const messages = await store.all<ChannelMessage>(KINDS.messages);
+  for (const message of messages.filter((row) => row.campaignId === campaignId)) {
+    await store.remove(KINDS.messages, message.id);
+  }
+  await store.remove(KINDS.campaigns, campaignId);
 }

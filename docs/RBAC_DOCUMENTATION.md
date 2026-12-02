@@ -4,7 +4,7 @@ Permissions are strings: `<module>.<action>` where action ∈ `read | write | ma
 `*` grants everything; `<module>.*` grants a whole module.
 
 Modules: clients, leads, deals, quotations, projects, tasks, invoices, payments,
-expenses, support, products, communications, kb, documents, automation,
+expenses, support, products, communications, campaigns, kb, documents, automation,
 integrations, reports, users, roles, audit, settings.
 
 Notifications are personal and need no permission: every signed-in user reads

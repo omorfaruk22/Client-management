@@ -260,12 +260,13 @@ honest status of what is live in this build.
 | 3 | Quotations with print/PDF view + convert to invoice; partial payments, refunds, invoice balances; expenses with approvals | **Shipped** |
 | 4 | Support tickets with SLA tracking, knowledge base, communications log, calendar | **Shipped** |
 | 5 | Automation rules (notify / assign / re-prioritise), in-app notifications, document attachments, PDF + Excel export | **Shipped (in-app, no queue needed)** |
-| 5b | Outbound email/SMS/WhatsApp, webhooks, campaigns, real-time sockets | Planned (needs SMTP + queue) |
+| 5b | Outbound email/SMS/WhatsApp delivery, webhooks, campaigns, real-time sockets | **Channels + campaigns shipped (delivery needs credentials)** |
 | 6 | Reports, CSV exports, global search, CSV import with column mapping | **Shipped** |
 | 7 | 2FA sign-in, recovery codes, unit-test suite, CI workflow, Dockerfile + compose | **Shipped (unit + CI)** |
 | 8 | Signed webhooks, email outbox + Resend transport, password reset, integrations UI | **Shipped** |
 | 9 | NestJS REST API v1, logical backup/restore drill (verified), Playwright E2E specs + CI job | **Shipped (CI green; browsers unavailable locally)** |
 | 10 | Refresh-token rotation with reuse detection, `/auth/login`, `/auth/refresh`, `/auth/logout`, active-session list + "sign out everywhere" | **Shipped (unit + live API smoke)** |
+| 11 | Campaigns across email/SMS/WhatsApp: queue-then-deliver, per-recipient delivery log, retry, `{{first_name}}` merge fields, hosted-channel status | **Shipped (queue verified; live delivery needs provider keys)** |
 
 Money is stored in integer minor units everywhere; financial mutations are single-document
 transactions so partial states cannot be persisted.
@@ -279,6 +280,9 @@ transactions so partial states cannot be persisted.
 | `RESEND_API_KEY` | Actually delivers outbox email through Resend. Without it mail stays queued (visible at `/integrations`). |
 | `EMAIL_FROM` | From-address, e.g. `ClientDesk <billing@yourdomain.com>`. |
 | `APP_URL` | Absolute base URL used inside email links. |
+| `SMS_GATEWAY_URL`, `SMS_GATEWAY_TOKEN` | Generic JSON SMS gateway for the SMS channel; without them SMS stays `queued`. |
+| `SMS_SENDER_ID` | Optional alphanumeric sender shown on SMS. |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Meta Cloud API credentials for the WhatsApp channel. |
 
 ---
 

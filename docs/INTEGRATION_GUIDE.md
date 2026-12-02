@@ -70,3 +70,27 @@ sockets (Vercel functions are request-scoped, so this needs a hosted pub/sub).
 2. Store the provider reference and de-duplicate on it.
 3. Write the audit entry in the same request as the money movement.
 4. Never let an AI feature move money, delete records or send messages unattended.
+
+## Campaigns & messaging channels (email / SMS / WhatsApp)
+
+`/campaigns` sends one message to a whole audience. Flow for every recipient:
+
+1. `campaignRecipients()` resolves the audience for the chosen channel — records
+   with no usable address are skipped, duplicates collapse to one message.
+2. A `messages` row is written with `status = queued`.
+3. `deliverMessage()` posts to the provider **if** its env vars are set.
+4. The row becomes `sent` (with provider id) or `failed` (with the HTTP error).
+   Without credentials it stays `queued`, and the UI says so.
+
+| Channel | Env vars | Provider call |
+| --- | --- | --- |
+| Email | `RESEND_API_KEY`, `EMAIL_FROM` | `POST https://api.resend.com/emails` |
+| SMS | `SMS_GATEWAY_URL`, `SMS_GATEWAY_TOKEN`, optional `SMS_SENDER_ID` | `POST $SMS_GATEWAY_URL` with `{to, message, sender}` |
+| WhatsApp | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | `POST https://graph.facebook.com/v21.0/{phoneId}/messages` |
+
+Personalise copy with `{{first_name}}` and `{{name}}`. Message bodies are plain
+text: WhatsApp Cloud only accepts free-form text inside a 24-hour customer window,
+so for cold audiences create an approved template in Meta first.
+
+The **Send one message** card on the same page queues a single message per channel
+so you can prove credentials before blasting an audience.
