@@ -56,6 +56,39 @@ collection before attempting delivery.
 - `APP_URL` (e.g. `https://your-app.vercel.app`) is used to build absolute links inside
   emails — without it links fall back to `http://localhost:3000`.
 
+## Invoice email
+
+`src/lib/invoice-mail.ts` is the link between the templates and the outbox:
+
+| Kind | Use |
+| --- | --- |
+| `invoice` | "Email" on an invoice — total, balance, due date and a link. A successful send also promotes a `draft` invoice to `sent`. |
+| `reminder` | "Remind" appears once the due date has passed and a balance remains. |
+| `receipt` | Ticked while recording a payment; never sent for a refund. |
+
+A missing client address or an unconfigured provider is reported on the page
+(`mail-failed` / `mail-queued`) and in the outbox with the provider's own words —
+`invoice` status is only changed when a provider actually accepted the message.
+
+## Scheduled job: recurring invoices
+
+`GET /api/cron/recurring` is the daily job (Vercel Cron, 06:00 UTC, see `vercel.json`):
+
+1. generates every recurring invoice whose `nextRunDate` is due (catch-up bounded to
+   12 per run, occurrence limits respected),
+2. emails those whose schedule has "email the client" enabled,
+3. refreshes overdue notifications and `invoice.overdue` automations for every user.
+
+```bash
+curl -s "$APP_URL/api/cron/recurring" -H "Authorization: Bearer $CRON_SECRET"
+# or, while debugging:  curl -s "$APP_URL/api/cron/recurring?token=$CRON_SECRET"
+```
+
+The response is a summary — `invoicesCreated`, `generated[]`, `emails[]`, `finished[]`,
+`errors[]`, `overdueNotifications`. Missing or wrong `CRON_SECRET` is a 401. The job is
+idempotent: running it repeatedly on the same day issues nothing extra. "Run due now"
+on `/invoices/recurring` calls the same code path, which is what the E2E test uses.
+
 ## Password reset
 
 `/forgot-password` issues a 32-byte token (stored as a SHA-256 hash, 60-minute TTL,

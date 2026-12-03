@@ -29,6 +29,12 @@ credentials, and rotate any secret pasted into a chat.
 Order of precedence is Resend → Gmail SMTP → queued. Gmail limits a personal account to
 roughly 500 recipients a day, so treat it as a development/fallback transport.
 
+## Required for the scheduler
+
+| Variable | Meaning |
+| --- | --- |
+| `CRON_SECRET` | Bearer token Vercel Cron sends to `GET /api/cron/recurring` (any 24+ char random string). Without it the endpoint refuses every call with 401. |
+
 ## Optional: attachment storage (Cloudinary)
 
 | Variable | Meaning |

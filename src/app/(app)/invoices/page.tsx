@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FileText, Plus } from "lucide-react";
+import { FileText, Plus, Repeat } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { listInvoices } from "@/lib/repo";
 import {
@@ -58,9 +58,14 @@ export default async function InvoicesPage({
         title="Invoices"
         subtitle="Bill clients, follow up on late payments and track what is collected."
         action={
-          <Link href="/invoices/new" className="btn-primary">
-            <Plus className="h-4 w-4" /> New invoice
-          </Link>
+          <>
+            <Link href="/invoices/recurring" className="btn-secondary">
+              <Repeat className="h-4 w-4" /> Recurring
+            </Link>
+            <Link href="/invoices/new" className="btn-primary">
+              <Plus className="h-4 w-4" /> New invoice
+            </Link>
+          </>
         }
       />
 

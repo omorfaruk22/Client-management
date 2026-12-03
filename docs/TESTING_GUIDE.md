@@ -4,7 +4,7 @@
 
 ```bash
 npm run typecheck   # tsc --noEmit
-npm test            # node:test via tsx — money, permissions, TOTP, automation, refresh, messaging, storage, time, custom fields, email transport
+npm test            # node:test via tsx — money, permissions, TOTP, automation, refresh, messaging, storage, time, custom fields, email transport, recurring
 npm run build       # production build
 ```
 
@@ -60,6 +60,15 @@ It now emits `module.action` and is asserted against the module × action matrix
   HTTP errors, and that the status probe never leaks the password (6 tests)
 - Gmail auth in production: `curl "$APP_URL/api/health?probe=email&token=$HEALTH_PROBE_TOKEN"`
   (no mail is sent; `401` means the token is wrong, `ok:false` carries Google's error)
+- Recurring invoices: `node --import tsx --test tests/recurring.test.ts` — interval
+  validation, month-end anchoring (31 Jan → 28 Feb → 31 Mar), leap-day yearly,
+  due-date clamping, due detection, 12-per-run catch-up cap, occurrence limits,
+  input validation and the invoice draft (10 tests)
+- Recurring round-trip: create a schedule starting today, run
+  `runRecurringSchedules()`, then check the invoice's `issueDate`/`dueDate`/tax, that
+  `nextRunDate` moved, and that a second run the same day creates **nothing**
+- Cron endpoint: `curl -s "$APP_URL/api/cron/recurring?token=$CRON_SECRET"` must return
+  `ok:true` with a summary; without the token it must be 401
 - Storage: `node --import tsx --test tests/storage.test.ts` — driver selection,
   `CLOUDINARY_URL` parsing, signature vector, signed request shape (stubbed fetch),
   and the failure path (7 tests)

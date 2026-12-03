@@ -43,6 +43,7 @@ export const KINDS = {
   campaigns: "campaigns",
   timeEntries: "timeEntries",
   customFields: "customFields",
+  recurringInvoices: "recurringInvoices",
   messages: "messages",
 } as const;
 

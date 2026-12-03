@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   ArrowLeft,
+  BellRing,
   CheckCircle2,
   Copy,
   FileDown,
@@ -20,6 +21,7 @@ import { PrintButton } from "@/components/PrintButton";
 import { Badge, PageHeader } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
 import { customFieldsFor, getInvoice, listPayments } from "@/lib/repo";
+import { emailInvoiceAction } from "@/app/actions/invoices";
 import { CustomFieldsList } from "@/components/CustomFields";
 import { recordPaymentAction, deletePaymentAction } from "@/app/actions/billing";
 import { duplicateInvoiceAction } from "@/app/actions/invoices";
@@ -29,6 +31,7 @@ import {
   formatMoney,
   invoiceStatus,
   statusTone,
+  todayISO,
 } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -59,13 +62,28 @@ function StatusAction({
   );
 }
 
+const MAIL_MESSAGES: Record<string, { tone: "ok" | "bad"; text: string }> = {
+  "mail-sent": { tone: "ok", text: "Email delivered — see the outbox for the provider id." },
+  "mail-queued": {
+    tone: "bad",
+    text: "No email provider configured yet, so the message is queued in the outbox.",
+  },
+  "mail-failed": {
+    tone: "bad",
+    text: "The provider rejected the message (or there is no address on file) — the outbox has the exact reason.",
+  },
+};
+
 export default async function InvoiceDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ mail?: string }>;
 }) {
   const user = await requirePermission("invoices.read");
-  const { id } = await params;
+  const [{ id }, search] = await Promise.all([params, searchParams]);
+  const mailNotice = search.mail ? MAIL_MESSAGES[search.mail] : undefined;
   const invoice = await getInvoice(user.id, id);
   if (!invoice) notFound();
 
@@ -104,6 +122,34 @@ export default async function InvoiceDetailPage({
               <FileDown className="h-4 w-4" /> PDF
             </a>
             {can(user.permissions, "invoices.write") ? (
+              <form action={emailInvoiceAction}>
+                <input type="hidden" name="id" value={invoice.id} />
+                <input type="hidden" name="kind" value="invoice" />
+                <button
+                  type="submit"
+                  className="btn-secondary"
+                  title="Email this invoice to the client address on file"
+                >
+                  <Mail className="h-4 w-4" /> Email
+                </button>
+              </form>
+            ) : null}
+            {can(user.permissions, "invoices.write") &&
+            invoice.balanceCents > 0 &&
+            invoice.dueDate < todayISO() ? (
+              <form action={emailInvoiceAction}>
+                <input type="hidden" name="id" value={invoice.id} />
+                <input type="hidden" name="kind" value="reminder" />
+                <button
+                  type="submit"
+                  className="btn-secondary"
+                  title="Send a reminder about the outstanding balance"
+                >
+                  <BellRing className="h-4 w-4" /> Remind
+                </button>
+              </form>
+            ) : null}
+            {can(user.permissions, "invoices.write") ? (
               <form action={duplicateInvoiceAction}>
                 <input type="hidden" name="id" value={invoice.id} />
                 <button type="submit" className="btn-secondary" title="Create a draft copy with a new number">
@@ -117,6 +163,18 @@ export default async function InvoiceDetailPage({
           </>
         }
       />
+
+      {mailNotice ? (
+        <p
+          className={`mb-4 rounded-xl px-4 py-3 text-sm ring-1 ring-inset ${
+            mailNotice.tone === "ok"
+              ? "bg-emerald-50 text-emerald-700 ring-emerald-100"
+              : "bg-amber-50 text-amber-800 ring-amber-100"
+          }`}
+        >
+          {mailNotice.text}
+        </p>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
@@ -433,6 +491,14 @@ export default async function InvoiceDetailPage({
                 Record
               </button>
             </div>
+            <label className="flex items-center gap-2 text-xs text-slate-600 lg:col-span-6">
+              <input
+                type="checkbox"
+                name="emailReceipt"
+                className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+              />
+              Email a receipt to the client after recording
+            </label>
           </form>
         ) : null}
       </section>

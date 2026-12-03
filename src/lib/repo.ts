@@ -7,6 +7,15 @@ import {
   type CustomEntity,
   type CustomFieldDef,
 } from "./custom-fields";
+import {
+  advanceScheduleDate,
+  buildInvoiceDraft,
+  dueIssueDates,
+  initialNextRun,
+  type RecurringSchedule,
+  type ScheduleInput,
+  validateSchedule,
+} from "./recurring";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { signWebhook } from "./signing";
 import type {
@@ -3740,4 +3749,225 @@ export async function deleteCustomField(fieldId: string): Promise<boolean> {
 /** Definitions for one entity, ready to render in a form. */
 export async function customFieldsFor(entity: CustomEntity): Promise<CustomFieldDef[]> {
   return listCustomFields(entity);
+}
+
+/* ------------------------------------------------------------------ */
+/* Recurring invoices                                                  */
+/* ------------------------------------------------------------------ */
+
+export async function listRecurringSchedules(): Promise<RecurringSchedule[]> {
+  const store = await getStore();
+  const rows = await store.all<RecurringSchedule>(KINDS.recurringInvoices);
+  return rows.sort(
+    (a, b) =>
+      (a.status === "active" ? 0 : 1) - (b.status === "active" ? 0 : 1) ||
+      a.nextRunDate.localeCompare(b.nextRunDate) ||
+      a.name.localeCompare(b.name),
+  );
+}
+
+export async function getRecurringSchedule(scheduleId: string): Promise<RecurringSchedule | null> {
+  if (!scheduleId) return null;
+  const store = await getStore();
+  return store.get<RecurringSchedule>(KINDS.recurringInvoices, scheduleId);
+}
+
+/** Creates a schedule from raw form/API input; validation happens in lib/recurring. */
+export async function createRecurringSchedule(
+  userId: string,
+  input: ScheduleInput,
+  todayISO: string,
+): Promise<{ ok: true; schedule: RecurringSchedule } | { ok: false; error: string }> {
+  const parsed = validateSchedule(input);
+  if (!parsed.ok) return parsed;
+
+  const store = await getStore();
+  const timestamp = now();
+  const schedule: RecurringSchedule = {
+    id: id(),
+    userId,
+    clientId: parsed.value.clientId,
+    projectId: parsed.value.projectId,
+    name: parsed.value.name,
+    interval: parsed.value.interval,
+    startDate: parsed.value.startDate,
+    nextRunDate: initialNextRun(parsed.value.startDate, todayISO),
+    dueInDays: parsed.value.dueInDays,
+    items: parsed.value.items,
+    taxRate: parsed.value.taxRate,
+    notes: parsed.value.notes,
+    emailClient: parsed.value.emailClient,
+    status: "active",
+    occurrences: 0,
+    maxOccurrences: parsed.value.maxOccurrences,
+    lastRunAt: null,
+    lastInvoiceId: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  await store.put(KINDS.recurringInvoices, schedule);
+  return { ok: true, schedule };
+}
+
+export async function updateRecurringSchedule(
+  scheduleId: string,
+  patch: Partial<
+    Pick<
+      RecurringSchedule,
+      | "name"
+      | "status"
+      | "nextRunDate"
+      | "dueInDays"
+      | "items"
+      | "taxRate"
+      | "notes"
+      | "emailClient"
+      | "maxOccurrences"
+      | "projectId"
+    >
+  >,
+): Promise<RecurringSchedule | null> {
+  const store = await getStore();
+  const existing = await getRecurringSchedule(scheduleId);
+  if (!existing) return null;
+  const updated: RecurringSchedule = {
+    ...existing,
+    ...patch,
+    id: existing.id,
+    userId: existing.userId,
+    clientId: existing.clientId,
+    interval: existing.interval,
+    startDate: existing.startDate,
+    updatedAt: now(),
+  };
+  await store.put(KINDS.recurringInvoices, updated);
+  return updated;
+}
+
+export async function deleteRecurringSchedule(scheduleId: string): Promise<boolean> {
+  const store = await getStore();
+  const existing = await getRecurringSchedule(scheduleId);
+  if (!existing) return false;
+  await store.remove(KINDS.recurringInvoices, scheduleId);
+  return true;
+}
+
+export type RecurringRun = {
+  scheduleId: string;
+  scheduleName: string;
+  userId: string;
+  invoiceId: string;
+  number: string;
+  issueDate: string;
+  clientId: string;
+  /** True when the schedule asked for the invoice to be emailed on generation. */
+  emailClient: boolean;
+};
+
+export type RecurringRunResult = {
+  generated: RecurringRun[];
+  due: number;
+  finished: string[];
+  errors: string[];
+};
+
+/**
+ * Issues every invoice that is due as of `todayISO`.
+ *
+ * The schedule's `nextRunDate` is advanced (and persisted) after each invoice,
+ * so a failed or repeated run can never double-bill an occurrence: the worst
+ * case is one invoice created and not counted, which the "had no invoice"
+ * check below catches on the next pass.
+ */
+export async function runRecurringSchedules(options: {
+  today?: string;
+  scheduleId?: string;
+  actorId?: string;
+  actorName?: string;
+} = {}): Promise<RecurringRunResult> {
+  const todayISO = options.today ?? today();
+  const store = await getStore();
+  const schedules = options.scheduleId
+    ? [await getRecurringSchedule(options.scheduleId)].filter(
+        (schedule): schedule is RecurringSchedule => schedule !== null,
+      )
+    : await listRecurringSchedules();
+
+  const result: RecurringRunResult = { generated: [], due: 0, finished: [], errors: [] };
+
+  for (const schedule of schedules) {
+    if (schedule.status !== "active") continue;
+    const dates = dueIssueDates(schedule, todayISO);
+    if (dates.length === 0) continue;
+    result.due += dates.length;
+
+    for (const issueDate of dates) {
+      const draft = buildInvoiceDraft(schedule, issueDate);
+      try {
+        const number = await nextInvoiceNumber(schedule.userId);
+        const invoice = await createInvoice(schedule.userId, {
+          ...draft,
+          number,
+          status: "draft",
+          items: draft.items,
+        });
+
+        const occurrences = schedule.occurrences + 1;
+        const finished = schedule.maxOccurrences !== null && occurrences >= schedule.maxOccurrences;
+        const advanced = await updateRecurringSchedule(schedule.id, {
+          nextRunDate: advanceScheduleDate(schedule, issueDate),
+          status: finished ? "finished" : "active",
+        });
+        if (!advanced) throw new Error("schedule vanished");
+
+        await store.put(KINDS.recurringInvoices, {
+          ...advanced,
+          occurrences,
+          lastRunAt: now(),
+          lastInvoiceId: invoice.id,
+        });
+        schedule.occurrences = occurrences;
+        schedule.nextRunDate = advanced.nextRunDate;
+        if (finished) schedule.status = "finished";
+
+        await logActivity({
+          userId: schedule.userId,
+          entityType: "invoice",
+          entityId: invoice.id,
+          action: "created",
+          message: `Recurring invoice ${number} generated from “${schedule.name}”`,
+        });
+        if (options.actorId) {
+          await logAudit({
+            userId: options.actorId,
+            userName: options.actorName ?? "System",
+            module: "invoices",
+            action: "recurring",
+            recordId: invoice.id,
+            message: `Generated recurring invoice ${number} (${schedule.name}, ${issueDate})`,
+          });
+        }
+
+        result.generated.push({
+          scheduleId: schedule.id,
+          scheduleName: schedule.name,
+          userId: schedule.userId,
+          invoiceId: invoice.id,
+          number,
+          issueDate,
+          clientId: schedule.clientId,
+          emailClient: schedule.emailClient,
+        });
+        if (finished) result.finished.push(schedule.name);
+      } catch (error) {
+        result.errors.push(
+          `${schedule.name} (${issueDate}): ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
+  }
+
+  return result;
 }

@@ -73,6 +73,19 @@ call, best-effort.
 the first automatically. `amountCents = round(durationSeconds × hourlyRateCents / 3600)`
 so values stay integer minor units and are frozen when the timer stops.
 
+## Recurring invoices
+
+| Collection | Purpose |
+| --- | --- |
+| `recurringInvoices` | A billing schedule: `clientId`, optional `projectId`, `name`, `interval` (`weekly` \| `monthly` \| `quarterly` \| `yearly`), `startDate`, `nextRunDate`, `dueInDays`, template `items[]`, `taxRate`, `notes`, `emailClient`, `status` (`active` \| `paused` \| `finished`), `occurrences`, optional `maxOccurrences`, `lastRunAt`, `lastInvoiceId`. |
+
+There is no "invoices created by a schedule" table on purpose: the generated invoice
+is a normal `invoices` row (so payments, PDFs and reports need no special case) and the
+schedule records the last one it issued. `startDate` doubles as the anchor day-of-month,
+so a retainer anchored on the 31st bills on 28/29 Feb and returns to the 31st in March.
+Generation is idempotent per occurrence because `nextRunDate` advances as each invoice is
+written; a run that was missed simply catches up (bounded to 12 invoices per run).
+
 ## Custom fields
 
 | Collection | Purpose |

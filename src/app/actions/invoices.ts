@@ -13,6 +13,7 @@ import {
   updateInvoice,
 } from "@/lib/repo";
 import { mergeCustomValues, readCustomValues } from "@/lib/custom-fields";
+import { sendInvoiceMail, type InvoiceMailKind } from "@/lib/invoice-mail";
 import type { InvoiceItem, InvoiceStatus } from "@/lib/types";
 import { toCents } from "@/lib/utils";
 
@@ -140,6 +141,40 @@ export async function updateInvoiceAction(form: FormData) {
   });
   revalidate();
   redirect(`/invoices/${invoiceId}`);
+}
+
+/**
+ * Emails an invoice (or a reminder / receipt) to the client and reports exactly
+ * what happened — a missing address or provider is surfaced, not swallowed.
+ */
+export async function emailInvoiceAction(form: FormData) {
+  const user = await requirePermission("invoices.write");
+  const invoiceId = String(form.get("id") ?? "");
+  const requested = String(form.get("kind") ?? "invoice");
+  const kind: InvoiceMailKind =
+    requested === "reminder" || requested === "receipt" ? requested : "invoice";
+
+  const result = await sendInvoiceMail({
+    userId: user.id,
+    invoiceId,
+    kind,
+    paymentId: String(form.get("paymentId") ?? "") || undefined,
+    currency: user.currency,
+  });
+
+  await logAudit({
+    userId: user.id,
+    userName: user.name,
+    module: "invoices",
+    action: "email",
+    recordId: invoiceId,
+    message: `Emailed ${kind} for invoice — ${result.status}${
+      result.error ? ` (${result.error.slice(0, 120)})` : ""
+    }`,
+  });
+  revalidate();
+  const flag = result.error ? "mail-failed" : `mail-${result.status}`;
+  redirect(`/invoices/${invoiceId}?mail=${flag}`);
 }
 
 export async function setInvoiceStatusAction(form: FormData) {

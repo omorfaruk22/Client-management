@@ -23,6 +23,7 @@ import {
 } from "@/lib/repo";
 import type { ExpenseStatus, QuotationItem, QuotationStatus } from "@/lib/types";
 import { toCents } from "@/lib/utils";
+import { sendInvoiceMail } from "@/lib/invoice-mail";
 
 const revalidate = () => revalidatePath("/", "layout");
 
@@ -138,6 +139,26 @@ export async function recordPaymentAction(form: FormData) {
       title: `Payment received: ${(amountCents / 100).toFixed(2)} ${user.currency}`,
       body: `Invoice ${result.state?.invoice?.number ?? invoiceId} — balance ${((result.state?.balanceCents ?? 0) / 100).toFixed(2)}`,
       href: `/invoices/${invoiceId}`,
+    });
+  }
+  // Optional receipt email — a refund never sends a "thank you".
+  if (form.get("emailReceipt") === "on" && result?.payment.kind !== "refund") {
+    const sent = await sendInvoiceMail({
+      userId: user.id,
+      invoiceId,
+      kind: "receipt",
+      paymentId: result?.payment.id,
+      currency: user.currency,
+    });
+    await logAudit({
+      userId: user.id,
+      userName: user.name,
+      module: "invoices",
+      action: "email",
+      recordId: invoiceId,
+      message: `Emailed payment receipt — ${sent.status}${
+        sent.error ? ` (${sent.error.slice(0, 120)})` : ""
+      }`,
     });
   }
   revalidate();
