@@ -189,7 +189,14 @@ MONGODB_DB=client_management  # optional database name
    - `AUTH_SECRET` = a fresh random secret
 3. In **MongoDB Atlas → Network Access**, allow `0.0.0.0/0` (or Vercel's IPs) so
    the serverless functions can connect.
-4. Deploy. The first request creates the demo workspace automatically.
+4. **Match the region to the database.** `vercel.json` sets
+   `"regions": ["bom1"]`; change it to the Vercel region closest to your Atlas
+   cluster (Atlas shows the cluster's cloud/region on its overview page, e.g.
+   AWS `ap-south-1` → `bom1`, `us-east-1` → `iad1`). A mismatch is the usual
+   reason the app feels slow: every query pays the round trip. Verify with
+   `curl -s "$APP_URL/api/health?probe=store&token=$HEALTH_PROBE_TOKEN"` — a
+   healthy setup answers each collection in single-digit milliseconds.
+5. Deploy. The first request creates the demo workspace automatically.
 
 > SQLite is not used on Vercel (the filesystem is ephemeral), so `MONGODB_URI`
 > is required there for data to persist.
@@ -228,6 +235,11 @@ cookie) and the repository layer reads whole collections: one collection read
 against the hosted cluster costs ~190 ms, and a single dashboard render asked
 for the same collection several times. What changed:
 
+- **The function region** — the single biggest cost: `vercel.json` pins the
+  functions to `bom1`, the region next to the Atlas cluster and the user. One
+  collection read measured **187 ms** from the default `iad1` and **1–4 ms** from
+  `bom1`; the six collections a dashboard touches went from **1125 ms** to
+  **13 ms**. If you move the cluster, move this too (see *Deploy to Vercel*).
 - **A loading boundary** — `src/app/(app)/loading.tsx` paints a skeleton the
   moment a link is clicked, instead of leaving the old screen until the server
   render finishes.
@@ -304,7 +316,7 @@ honest status of what is live in this build.
 | 14 | Custom fields: tenant-defined fields on clients, projects and invoices — 8 types, per-type validation, required rules, dropdowns, rendered on every form + detail page, exposed over REST | **Shipped (unit tests + live render + store round-trip)** |
 | 15 | Gmail / Google Workspace SMTP transport for the outbox and campaigns, with an App-Password auth probe | **Shipped (unit tests; live SMTP auth needs a 16-character App Password)** |
 | 16 | Recurring invoices (weekly/monthly/quarterly/yearly, month-end anchored), invoice/reminder/receipt emails, daily Vercel Cron job with a secret | **Shipped (unit tests + store round-trip; cron verified live)** |
-| 17 | Speed: route-level loading boundary, 10 s read cache with write invalidation, Mongo indexes, scoped notification reads, no prefetch storm | **Shipped (7 unit tests + measured with `?probe=store`: 187 ms → 0 ms per cached collection)** |
+| 17 | Speed: functions pinned to `bom1` next to Atlas, route-level loading boundary, 10 s read cache with write invalidation, Mongo indexes, scoped notification reads, no prefetch storm | **Shipped (7 unit tests + measured with `?probe=store`: 187 ms → 1–4 ms per collection across regions, 0 ms from cache)** |
 
 Money is stored in integer minor units everywhere; financial mutations are single-document
 transactions so partial states cannot be persisted.

@@ -30,6 +30,20 @@ credentials, and rotate any secret pasted into a chat.
 Order of precedence is Resend → Gmail SMTP → queued. Gmail limits a personal account to
 roughly 500 recipients a day, so treat it as a development/fallback transport.
 
+### Function region
+
+`vercel.json` pins the functions to `bom1` so they run next to the Atlas cluster:
+
+```json
+{ "regions": ["bom1"] }
+```
+
+Get this wrong and every query pays a cross-continent round trip — measured with
+`/api/health?probe=store` on this workspace, one collection read costs ~187 ms from the
+default `iad1` and 1–4 ms from `bom1`. Pick the Vercel region nearest the cluster's
+cloud region (Atlas shows it on the cluster overview): `ap-south-1` → `bom1`,
+`ap-southeast-1` → `sin1`, `eu-central-1` → `fra1`, `us-east-1` → `iad1`.
+
 ## Required for the scheduler
 
 | Variable | Meaning |
