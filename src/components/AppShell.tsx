@@ -138,6 +138,11 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
+              /* Every route here is dynamic and the store answers in ~190 ms,
+                 so letting Next prefetch a boundary for all ~25 links at once
+                 would fire 25 lambda invocations on every page load. The
+                 loading.tsx boundary renders on click instead. */
+              prefetch={false}
               className={cn(
                 "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
                 active
@@ -172,6 +177,11 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
+              /* Every route here is dynamic and the store answers in ~190 ms,
+                 so letting Next prefetch a boundary for all ~25 links at once
+                 would fire 25 lambda invocations on every page load. The
+                 loading.tsx boundary renders on click instead. */
+              prefetch={false}
               className={cn(
                 "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
                 active
