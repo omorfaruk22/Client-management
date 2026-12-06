@@ -24,7 +24,8 @@ credentials, and rotate any secret pasted into a chat.
 | `GMAIL_APP_PASSWORD` | 16-character App Password from `myaccount.google.com/apppasswords` (requires 2-Step Verification). The account password is rejected by Google over SMTP |
 | `GMAIL_SMTP_HOST`, `GMAIL_SMTP_PORT`, `GMAIL_SMTP_SECURE` | Optional overrides; defaults `smtp.gmail.com`, `465`, `true` |
 | `EMAIL_FROM` | From header, e.g. `ClientDesk <billing@yourdomain.com>` |
-| `HEALTH_PROBE_TOKEN` | Random secret for `GET /api/health?probe=email&token=…`, an SMTP AUTH check that sends nothing |
+| `HEALTH_PROBE_TOKEN` | Random secret for the ops probes: `GET /api/health?probe=email&token=…` runs an SMTP AUTH check that sends nothing, `?probe=store` reports per-collection store timings and read-cache counters |
+| `STORE_CACHE_MS` | How long the in-process read cache keeps a collection (default `10000`; `0` disables). Writes always invalidate the entry immediately |
 
 Order of precedence is Resend → Gmail SMTP → queued. Gmail limits a personal account to
 roughly 500 recipients a day, so treat it as a development/fallback transport.

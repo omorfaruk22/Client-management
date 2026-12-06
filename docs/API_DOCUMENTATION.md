@@ -7,7 +7,7 @@ The application is server-rendered; mutations are Next.js **server actions**
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| GET | `/api/health` | public | Storage driver, Mongo error (redacted), user count |
+| GET | `/api/health` | public | Storage driver, Mongo error (redacted), user count. Token-guarded probes: `?probe=email&token=…` (SMTP AUTH, sends nothing) and `?probe=store&token=…` (per-collection timings + read-cache counters) |
 | GET | `/api/export/invoices` | `invoices.read` | CSV of invoices with totals, paid and balance |
 | GET | `/api/export/payments` | `payments.read` | CSV of receipts and refunds |
 | GET | `/api/export/expenses` | `expenses.read` | CSV of expense claims |

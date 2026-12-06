@@ -99,3 +99,22 @@ per entity and capped at 25 fields per entity, and deleting a definition never r
 existing records — the orphaned value is simply ignored until the same key is re-added.
 `normalizeCustomKey()` turns "VAT number" into `vat_number`, so the key is stable even
 when the label is renamed later.
+
+## Indexes
+
+`_id` is the only index MongoDB builds for you, so `src/lib/store/mongo.ts` creates
+the rest once per process, in the background, on first connect:
+
+| Index | Serves |
+| --- | --- |
+| `{ userId: 1 }` on every tenant collection (clients, projects, tasks, invoices, quotations, payments, expenses, leads, deals, tickets, interactions, contacts, products, notes, activity, notifications, campaigns, messages, timeEntries, attachments, kbArticles, customFields, automationRules, automationRuns, recurringInvoices, auditLogs, webhooks, emails) | `store.list(kind, userId)` — the tenant-scoped read used by the list pages and the unread badge |
+| `{ userId: 1, status: 1 }` on `invoices`, `tasks`, `recurringInvoices` | status tabs on the list pages and the schedule runner |
+| `{ userId: 1, readAt: 1 }`, `{ userId: 1, createdAt: -1 }` on `notifications` | unread count and the newest-first feed |
+| `{ clientId: 1 }` on `invoices`, `quotations`, `projects` | client detail pages and the invoice list |
+| `{ projectId: 1 }` on `tasks` | project detail pages |
+| `{ invoiceId: 1 }` on `payments` | an invoice's payment history |
+| `{ userId: 1, createdAt: -1 }` on `activity` | the dashboard feed |
+| `{ email: 1 }` on `users` | login lookup |
+
+Index builds are fire-and-forget: a page never waits on them, and a build that fails
+(read-only credentials, for example) only costs speed, never correctness.

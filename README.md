@@ -221,6 +221,38 @@ src/
 - Server actions + `revalidatePath` keep every page fresh without client-side fetch code.
 - All queries are scoped by `userId`, so one workspace never sees another's data.
 
+### Page speed
+
+Navigation used to feel slow because every page is dynamic (it needs the session
+cookie) and the repository layer reads whole collections: one collection read
+against the hosted cluster costs ~190 ms, and a single dashboard render asked
+for the same collection several times. What changed:
+
+- **A loading boundary** — `src/app/(app)/loading.tsx` paints a skeleton the
+  moment a link is clicked, instead of leaving the old screen until the server
+  render finishes.
+- **A short read cache** — `src/lib/store/cache.ts` keeps collection reads for
+  `STORE_CACHE_MS` (default 10 s), de-duplicates concurrent identical reads, and
+  drops the entry on every `put`/`remove`. Duplicate scans inside one render
+  collapse into one round trip; server actions still `revalidatePath`, so a
+  mutation is always visible immediately.
+- **Indexes** — `userId` on every tenant collection, plus `invoiceId`,
+  `clientId`, `projectId` and the notification sort keys, created once per
+  process.
+- **Scoped notification reads** — the unread badge uses `{ userId }` instead of
+  scanning the collection on every authenticated render.
+- **No prefetch storm** — the ~25 dynamic sidebar links render their skeleton on
+  click rather than each prefetching a route boundary on every page load.
+- **Client router cache** — `experimental.staleTimes` keeps a visited page for
+  30 s, so back/forward is instant.
+
+Measure it (token-guarded, safe to call in production):
+
+```bash
+curl -s "$APP_URL/api/health?probe=store&token=$HEALTH_PROBE_TOKEN" | jq
+# {timings, totalMs, repeatTimings, repeatTotalMs, cache:{hits,misses,...}, driver}
+```
+
 ---
 
 ## Scripts
@@ -272,6 +304,7 @@ honest status of what is live in this build.
 | 14 | Custom fields: tenant-defined fields on clients, projects and invoices — 8 types, per-type validation, required rules, dropdowns, rendered on every form + detail page, exposed over REST | **Shipped (unit tests + live render + store round-trip)** |
 | 15 | Gmail / Google Workspace SMTP transport for the outbox and campaigns, with an App-Password auth probe | **Shipped (unit tests; live SMTP auth needs a 16-character App Password)** |
 | 16 | Recurring invoices (weekly/monthly/quarterly/yearly, month-end anchored), invoice/reminder/receipt emails, daily Vercel Cron job with a secret | **Shipped (unit tests + store round-trip; cron verified live)** |
+| 17 | Speed: route-level loading boundary, 10 s read cache with write invalidation, Mongo indexes, scoped notification reads, no prefetch storm | **Shipped (7 unit tests + measured with `?probe=store`: 187 ms → 0 ms per cached collection)** |
 
 Money is stored in integer minor units everywhere; financial mutations are single-document
 transactions so partial states cannot be persisted.
@@ -287,7 +320,8 @@ transactions so partial states cannot be persisted.
 | `GMAIL_SMTP_HOST`, `GMAIL_SMTP_PORT`, `GMAIL_SMTP_SECURE` | Optional SMTP overrides (default `smtp.gmail.com`, `465`, TLS). |
 | `EMAIL_FROM` | From-address, e.g. `ClientDesk <billing@yourdomain.com>`. Defaults to the Gmail account, then Resend's demo sender. |
 | `CRON_SECRET` | Required by `GET /api/cron/recurring` — Vercel Cron sends it as `Authorization: Bearer …`; the same endpoint accepts `?token=`. |
-| `HEALTH_PROBE_TOKEN` | Enables the token-guarded ops probe `GET /api/health?probe=email&token=…`, which runs an SMTP AUTH check against Gmail without sending mail. |
+| `HEALTH_PROBE_TOKEN` | Enables the token-guarded ops probes: `GET /api/health?probe=email&token=…` runs an SMTP AUTH check against Gmail without sending mail, and `?probe=store` reports per-collection store timings plus cache counters. |
+| `STORE_CACHE_MS` | How long the store read cache keeps a collection (default `10000`; `0` disables it). Every write drops the entry immediately. |
 | `APP_URL` | Absolute base URL used inside email links. |
 | `SMS_GATEWAY_URL`, `SMS_GATEWAY_TOKEN` | Generic JSON SMS gateway for the SMS channel; without them SMS stays `queued`. |
 | `SMS_SENDER_ID` | Optional alphanumeric sender shown on SMS. |

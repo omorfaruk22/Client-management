@@ -60,6 +60,17 @@ It now emits `module.action` and is asserted against the module × action matrix
   HTTP errors, and that the status probe never leaks the password (6 tests)
 - Gmail auth in production: `curl "$APP_URL/api/health?probe=email&token=$HEALTH_PROBE_TOKEN"`
   (no mail is sent; `401` means the token is wrong, `ok:false` carries Google's error)
+- Store read cache: `node --import tsx --test tests/store-cache.test.ts` — a repeated
+  collection read is served locally, concurrent identical reads share one round trip,
+  a `put`/`remove` is visible on the very next read, mutating a returned row cannot
+  poison the cache, `list()` is cached per user, and `STORE_CACHE_MS=0` disables it
+  (7 tests)
+- Page speed in production: `curl -s "$APP_URL/api/health?probe=store&token=$HEALTH_PROBE_TOKEN"`
+  → `timings` is the uncached cost per collection, `repeatTimings` the cached one
+  (should be ~0 ms), and `cache.hits` proves the second pass came from memory
+- Navigation feel: in the browser, a sidebar click must paint the skeleton
+  immediately (`loading.tsx`) and then fill in; going back to a page visited less
+  than 30 s ago must not re-render it (client router cache)
 - Recurring invoices: `node --import tsx --test tests/recurring.test.ts` — interval
   validation, month-end anchoring (31 Jan → 28 Feb → 31 Mar), leap-day yearly,
   due-date clamping, due detection, 12-per-run catch-up cap, occurrence limits,
