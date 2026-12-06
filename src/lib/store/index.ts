@@ -1,9 +1,11 @@
+import { cachedStore } from "./cache";
 import { createMongoStore } from "./mongo";
 import { createSqliteStore } from "./sqlite";
 import type { DocStore } from "./types";
 
 export type { Doc, DocStore, Kind } from "./types";
 export { KINDS } from "./types";
+export { storeCacheStats, resetStoreCache } from "./cache";
 
 let cached: Promise<DocStore> | null = null;
 
@@ -35,8 +37,17 @@ async function resolveStore(): Promise<DocStore> {
   return createSqliteStore();
 }
 
-/** Returns a singleton store (cached across hot reloads). */
+/**
+ * Returns a singleton store (cached across hot reloads), wrapped in the short
+ * read cache so repeated collection scans inside one render — and rapid page
+ * to page navigation — do not hit the database again.
+ */
 export function getStore(): Promise<DocStore> {
-  if (!cached) cached = resolveStore();
+  if (!cached) {
+    cached = resolveStore().then(cachedStore);
+    cached.catch(() => {
+      cached = null;
+    });
+  }
   return cached;
 }

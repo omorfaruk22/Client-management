@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getStore } from "@/lib/store";
+import { getStore, storeCacheStats } from "@/lib/store";
 import * as storeModule from "@/lib/store";
 import { storageStatus } from "@/lib/storage";
 import { emailTransportStatus, probeGmailAuth } from "@/lib/email-transport";
@@ -61,19 +61,34 @@ async function emailProbe(token: string) {
 async function storeTimings() {
   const store = await getStore();
   const kinds = ["users", "clients", "projects", "tasks", "invoices", "notifications"] as const;
-  const timings: Record<string, number> = {};
-  let total = 0;
 
-  for (const kind of kinds) {
-    const started = performance.now();
-    const rows = await store.all(kind);
-    const elapsed = Math.round(performance.now() - started);
-    timings[kind] = elapsed;
-    timings[`${kind}Count`] = rows.length;
-    total += elapsed;
-  }
+  const measure = async () => {
+    const timings: Record<string, number> = {};
+    let total = 0;
+    for (const kind of kinds) {
+      const started = performance.now();
+      const rows = await store.all(kind);
+      const elapsed = Math.round(performance.now() - started);
+      timings[kind] = elapsed;
+      timings[`${kind}Count`] = rows.length;
+      total += elapsed;
+    }
+    return { timings, total };
+  };
 
-  return { timings, totalMs: total, driver: store.driver };
+  // First pass = what a cold navigation pays. Second pass = the same reads
+  // again, which the store's read cache should answer without a round trip.
+  const first = await measure();
+  const second = await measure();
+
+  return {
+    timings: first.timings,
+    totalMs: first.total,
+    repeatTimings: second.timings,
+    repeatTotalMs: second.total,
+    cache: storeCacheStats(),
+    driver: store.driver,
+  };
 }
 
 /** Lightweight readiness probe: which storage driver is live right now. */

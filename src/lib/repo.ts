@@ -2756,9 +2756,8 @@ export async function listNotifications(
   options: { unreadOnly?: boolean; limit?: number } = {},
 ): Promise<Notification[]> {
   const store = await getStore();
-  const rows = await store.all<Notification>(KINDS.notifications);
+  const rows = await store.list<Notification>(KINDS.notifications, userId);
   return rows
-    .filter((row) => row.userId === userId)
     .filter((row) => (options.unreadOnly ? !row.readAt : true))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, options.limit ?? 50);
@@ -2766,8 +2765,12 @@ export async function listNotifications(
 
 export async function unreadNotificationCount(userId: string) {
   const store = await getStore();
-  const rows = await store.all<Notification>(KINDS.notifications);
-  return rows.filter((row) => row.userId === userId && !row.readAt).length;
+  // Indexed by { userId } — this runs on every authenticated page render, so it
+  // must never scan the whole collection.
+  const rows = await store.list<Notification>(KINDS.notifications, userId);
+  let unread = 0;
+  for (const row of rows) if (!row.readAt) unread += 1;
+  return unread;
 }
 
 export async function markNotificationRead(notificationId: string, userId: string) {
@@ -2779,8 +2782,8 @@ export async function markNotificationRead(notificationId: string, userId: strin
 
 export async function markAllNotificationsRead(userId: string) {
   const store = await getStore();
-  const rows = await store.all<Notification>(KINDS.notifications);
-  const unread = rows.filter((row) => row.userId === userId && !row.readAt);
+  const rows = await store.list<Notification>(KINDS.notifications, userId);
+  const unread = rows.filter((row) => !row.readAt);
   for (const row of unread) {
     await store.put(KINDS.notifications, { ...row, readAt: now() });
   }
