@@ -53,10 +53,50 @@ async function emailProbe(token: string) {
   };
 }
 
+/**
+ * Token-guarded store latency probe: how long the page render path actually
+ * waits on the document store from *this* region. One row per query the UI does
+ * on the dashboard/nav so a slow collection is obvious.
+ */
+async function storeTimings() {
+  const store = await getStore();
+  const kinds = ["users", "clients", "projects", "tasks", "invoices", "notifications"] as const;
+  const timings: Record<string, number> = {};
+  let total = 0;
+
+  for (const kind of kinds) {
+    const started = performance.now();
+    const rows = await store.all(kind);
+    const elapsed = Math.round(performance.now() - started);
+    timings[kind] = elapsed;
+    timings[`${kind}Count`] = rows.length;
+    total += elapsed;
+  }
+
+  return { timings, totalMs: total, driver: store.driver };
+}
+
 /** Lightweight readiness probe: which storage driver is live right now. */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const wantDeps = url.searchParams.get("deps") === "1";
+  if (url.searchParams.get("probe") === "store") {
+    const expected = process.env.HEALTH_PROBE_TOKEN ?? "";
+    const provided = url.searchParams.get("token") ?? "";
+    const a = Buffer.from(provided);
+    const b = Buffer.from(expected);
+    const allowed =
+      Boolean(expected) && a.length === b.length && timingSafeEqual(a, b);
+    if (!allowed) {
+      return NextResponse.json({ ok: false, error: "invalid token" }, { status: 401 });
+    }
+    const result = await storeTimings();
+    return NextResponse.json(
+      { ok: true, ...result },
+      { headers: { "cache-control": "no-store" } },
+    );
+  }
+
   if (url.searchParams.get("probe") === "email") {
     // Always 200 with the verdict inside the body: this is a diagnostic, and a
     // failed probe (bad token or rejected App Password) must stay readable.
